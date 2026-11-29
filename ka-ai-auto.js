@@ -12,7 +12,8 @@
 
   let cfg = Object.assign({}, DEFAULT_CFG);
   try {
-    cfg = Object.assign({}, DEFAULT_CFG, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
+    const rawCfg = localStorage.getItem(STORAGE_KEY);
+    if (rawCfg) cfg = Object.assign({}, DEFAULT_CFG, JSON.parse(rawCfg));
   } catch (_) {}
 
   const panel = document.createElement("div");
@@ -22,7 +23,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.8.3 FALLBACK</span>
+      <span>KA AI V6.8.4</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +36,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:190px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.3.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.4.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -56,9 +57,9 @@
   };
 
   elProvider.value = PRESETS[cfg.provider] ? cfg.provider : "openrouter";
-  elBase.value = (cfg.baseUrl || "").replace(/[\[\]()]/g, "");
-  elModel.value = cfg.model || "";
-  elKey.value = cfg.apiKey || "";
+  elBase.value = String(cfg.baseUrl || "").replace(/[\[\]()]/g, "");
+  elModel.value = String(cfg.model || "");
+  elKey.value = String(cfg.apiKey || "");
 
   function setStatus(msg) {
     elStatus.textContent = String(msg);
@@ -67,19 +68,21 @@
   function saveCfg() {
     cfg = {
       provider: elProvider.value,
-      baseUrl: elBase.value.trim().replace(/[\[\]()]/g, ""),
-      model: elModel.value.trim(),
-      apiKey: elKey.value.trim()
+      baseUrl: String(elBase.value || "").trim().replace(/[\[\]()]/g, ""),
+      model: String(elModel.value || "").trim(),
+      apiKey: String(elKey.value || "").trim()
     };
     elBase.value = cfg.baseUrl;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+    } catch (_) {}
   }
 
   elProvider.addEventListener("change", () => {
     const p = PRESETS[elProvider.value];
     if (p) {
       elBase.value = p.baseUrl;
-      if (!elModel.value.trim()) elModel.value = p.model;
+      if (!String(elModel.value || "").trim()) elModel.value = p.model;
     }
     saveCfg();
   });
@@ -93,16 +96,30 @@
     panel.style.display = "none";
   });
 
-  function postJsonXhr(url, headers, bodyObj, ms = 9000) {
+  function postJsonXhr(url, headers, payloadStr, ms = 15000) {
     return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", url, true);
-      xhr.timeout = ms;
-      Object.keys(headers || {}).forEach((k) => {
+      let xhr;
+      try {
+        xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.timeout = ms;
+      } catch (initErr) {
+        reject(new Error("XHR init: " + (initErr && initErr.message ? initErr.message : String(initErr))));
+        return;
+      }
+
+      const hKeys = Object.keys(headers || {});
+      for (let i = 0; i < hKeys.length; i++) {
+        const k = hKeys[i];
         try { xhr.setRequestHeader(k, headers[k]); } catch (_) {}
-      });
+      }
+
       xhr.onload = function () {
-        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, text: xhr.responseText || "" });
+        resolve({
+          ok: xhr.status >= 200 && xhr.status < 300,
+          status: xhr.status,
+          text: String(xhr.responseText || "")
+        });
       };
       xhr.onerror = function () {
         reject(new Error("Lỗi kết nối mạng"));
@@ -110,10 +127,11 @@
       xhr.ontimeout = function () {
         reject(new Error("Timeout"));
       };
+
       try {
-        xhr.send(JSON.stringify(bodyObj));
-      } catch (e) {
-        reject(e);
+        xhr.send(payloadStr);
+      } catch (sendErr) {
+        reject(new Error("XHR send: " + (sendErr && sendErr.message ? sendErr.message : String(sendErr))));
       }
     });
   }
@@ -122,7 +140,7 @@
     if (!el) return "";
     const clone = el.cloneNode(true);
     clone.querySelectorAll(".katex-mathml").forEach((n) => n.remove());
-    return (clone.innerText || clone.textContent || "").replace(/\s+/g, " ").trim();
+    return String(clone.innerText || clone.textContent || "").replace(/\s+/g, " ").trim();
   }
 
   function findGraphBox() {
@@ -155,8 +173,8 @@
         if (el.matches('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]')) {
           return true;
         }
-        const role = (el.getAttribute("role") || "").toLowerCase();
-        const aria = (el.getAttribute("aria-label") || "").toLowerCase();
+        const role = String(el.getAttribute("role") || "").toLowerCase();
+        const aria = String(el.getAttribute("aria-label") || "").toLowerCase();
         return (role === "textbox" || role === "spinbutton" || /answer|input|đáp án|nhập/i.test(aria)) && r.width >= 24 && r.height >= 20 && r.height <= 90;
       })
       .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
@@ -225,44 +243,51 @@
   }
 
   function clickEl(el, x, y) {
-    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "instant", block: "center" });
-    const r = el ? el.getBoundingClientRect() : null;
+    if (el && el.scrollIntoView) {
+      try { el.scrollIntoView({ behavior: "instant", block: "center" }); } catch (_) {}
+    }
+    const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
     const cx = r ? Math.round(r.left + r.width / 2) : x;
     const cy = r ? Math.round(r.top + r.height / 2) : y;
     const inner = el && el.querySelector ? el.querySelector('button, [role="radio"], [role="checkbox"], input, textarea, [contenteditable="true"], label') : null;
     const target = inner || document.elementFromPoint(cx, cy) || el;
+    if (!target) return { x: cx, y: cy };
     const ev = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
-    if (window.PointerEvent) {
-      target.dispatchEvent(new PointerEvent("pointerdown", ev));
-      target.dispatchEvent(new PointerEvent("pointerup", ev));
-    }
-    target.dispatchEvent(new MouseEvent("mousedown", ev));
-    target.dispatchEvent(new MouseEvent("mouseup", ev));
-    target.dispatchEvent(new MouseEvent("click", ev));
+    try {
+      if (typeof PointerEvent === "function") {
+        target.dispatchEvent(new PointerEvent("pointerdown", ev));
+        target.dispatchEvent(new PointerEvent("pointerup", ev));
+      }
+    } catch (_) {}
+    try {
+      target.dispatchEvent(new MouseEvent("mousedown", ev));
+      target.dispatchEvent(new MouseEvent("mouseup", ev));
+      target.dispatchEvent(new MouseEvent("click", ev));
+    } catch (_) {}
     if (typeof target.click === "function") {
-      try { target.click(); } catch (_) {}
+      try { HTMLElement.prototype.click.call(target); } catch (_) {
+        try { target.click(); } catch (_) {}
+      }
     }
-    return { x: cx, y: cy, target };
+    return { x: cx, y: cy };
   }
 
   function fillEl(el, val) {
     const target = el.matches('input, textarea, [contenteditable="true"]')
       ? el
       : (el.querySelector && el.querySelector('input, textarea, [contenteditable="true"]')) || el;
-    target.focus();
+    try { target.focus(); } catch (_) {}
     const str = String(val);
     if (target.isContentEditable) {
       target.textContent = str;
     } else {
       const proto = target.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-      if (setter) setter.call(target, str);
+      const desc = Object.getOwnPropertyDescriptor(proto, "value");
+      if (desc && typeof desc.set === "function") desc.set.call(target, str);
       else target.value = str;
     }
-    target.dispatchEvent(new InputEvent("input", { bubbles: true, data: str, inputType: "insertText" }));
-    target.dispatchEvent(new Event("input", { bubbles: true }));
-    target.dispatchEvent(new Event("change", { bubbles: true }));
-    target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+    try { target.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
+    try { target.dispatchEvent(new Event("change", { bubbles: true })); } catch (_) {}
   }
 
   function parseLinearEq(str) {
@@ -294,11 +319,12 @@
   }
 
   function solveByAlgorithm(s) {
-    if (!s) return null;
+    if (!s || !s.questionText) return null;
 
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
-      for (const ch of s.choices) {
-        const cleaned = ch.text.replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
+      for (let idx = 0; idx < s.choices.length; idx++) {
+        const ch = s.choices[idx];
+        const cleaned = String(ch.text || "").replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
         const eqs = [];
         for (let i = 0; i < cleaned.length; i++) {
           const matchEq = cleaned.slice(i).match(/^([+-]?\d*(?:\.\d+)?x[+-]\d*(?:\.\d+)?y=[+-]?\d+(?:\.\d+)?)/i);
@@ -317,11 +343,13 @@
       }
     }
 
-    const eqMatch = s.questionText.replace(/−/g, "-").match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
-    const pairMatch = s.questionText.replace(/−/g, "-").match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
+    const normQ = String(s.questionText || "").replace(/−/g, "-");
+    const eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
+    const pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
+
     if (s.inputs.length === 1 && eqMatch && pairMatch) {
       const a = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
-      const bStr = eqMatch[2].replace(/\s+/g, "");
+      const bStr = String(eqMatch[2] || "").replace(/\s+/g, "");
       const b = bStr === "+" ? 1 : bStr === "-" ? -1 : Number(bStr);
       const c = Number(eqMatch[3]);
       const xVal = pairMatch[1] !== undefined && pairMatch[1] !== "" ? Number(pairMatch[1]) : null;
@@ -343,7 +371,7 @@
 
     if (s.isGraph && eqMatch) {
       const a = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
-      const bStr = eqMatch[2].replace(/\s+/g, "");
+      const bStr = String(eqMatch[2] || "").replace(/\s+/g, "");
       const b = bStr === "+" ? 1 : bStr === "-" ? -1 : Number(bStr);
       const c = Number(eqMatch[3]);
       const pts = [];
@@ -375,7 +403,7 @@
 
     if (letterMatch) {
       const ch = letterMatch[1].toUpperCase();
-      const byLetter = choices.find((c) => new RegExp("^" + ch + "\\b", "i").test(c.text.trim()));
+      const byLetter = choices.find((c) => new RegExp("^" + ch + "\\b", "i").test(String(c.text || "").trim()));
       if (byLetter) return byLetter;
       const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
       if (letterMap[ch] !== undefined && choices[letterMap[ch]]) return choices[letterMap[ch]];
@@ -383,7 +411,7 @@
 
     if (rawAns) {
       const low = rawAns.toLowerCase().replace(/\s+/g, " ");
-      const exact = choices.find((c) => c.text.toLowerCase().replace(/\s+/g, " ").includes(low));
+      const exact = choices.find((c) => String(c.text || "").toLowerCase().replace(/\s+/g, " ").includes(low));
       if (exact) return exact;
     }
 
@@ -396,34 +424,36 @@
     if (!c.apiKey) throw new Error("Chưa nhập API Key");
     if (!c.baseUrl) throw new Error("Chưa nhập Base URL");
 
-    const base = (c.baseUrl || "").replace(/\/+$/, "");
-    const model = c.model || (PRESETS[c.provider] && PRESETS[c.provider].model) || "openrouter/free";
+    const base = String(c.baseUrl || "").replace(/\/+$/, "");
+    const model = String(c.model || "") || (PRESETS[c.provider] && PRESETS[c.provider].model) || "openrouter/free";
 
     if (c.provider === "gemini") {
       const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(c.apiKey)}`;
-      const res = await postJsonXhr(url, { "Content-Type": "application/json" }, {
-        contents: [{ parts: [{ text: prompt }] }]
-      });
+      const bodyStr = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] });
+      const res = await postJsonXhr(url, { "Content-Type": "application/json" }, bodyStr);
       if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
       const data = JSON.parse(res.text);
-      return { raw: data?.candidates?.[0]?.content?.parts?.[0]?.text || "", label: `gemini:${model}` };
+      const textOut = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
+        ? data.candidates[0].content.parts[0].text
+        : "";
+      return { raw: String(textOut || ""), label: `gemini:${model}` };
     }
 
     const endpoint = /\/chat\/completions$/i.test(base) ? base : `${base}/chat/completions`;
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
-      headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.8.3";
+      headers["HTTP-Referer"] = (location && location.origin) || "https://khanacademy.org";
+      headers["X-Title"] = "KA AI V6.8.4";
     }
-    const res = await postJsonXhr(endpoint, headers, {
-      model,
-      temperature: 0,
-      messages: [{ role: "user", content: prompt }]
-    });
+    const bodyStr = JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] });
+    const res = await postJsonXhr(endpoint, headers, bodyStr);
     if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
     let data;
     try { data = JSON.parse(res.text); } catch (_) { throw new Error("Phản hồi không phải JSON"); }
-    return { raw: data?.choices?.[0]?.message?.content || "", label: `${c.provider}:${model}` };
+    const msgOut = data && data.choices && data.choices[0] && data.choices[0].message
+      ? data.choices[0].message.content
+      : "";
+    return { raw: String(msgOut || ""), label: `${c.provider}:${model}` };
   }
 
   function applyResult(resObj, s2, labelText) {
@@ -453,25 +483,31 @@
       const pick = resObj.choice || pickChoice(s2.choices, resObj);
       if (!pick) throw new Error("Không khớp đáp án");
       const pt = clickEl(pick.el, pick.x, pick.y);
-      setStatus(`Đã chọn [${pick.index}] ${pick.text.slice(0, 40)} (${pt.x}, ${pt.y}) [${labelText}]\n${resObj.reason || ""}`);
+      setStatus(`Đã chọn [${pick.index}] ${String(pick.text || "").slice(0, 40)} (${pt.x}, ${pt.y}) [${labelText}]\n${resObj.reason || ""}`);
       return;
     }
 
     throw new Error("Định dạng đáp án không hỗ trợ");
   }
 
-  function runAlgorithmFallback(aiErrMsg) {
+  function runAlgorithmFallback(aiErrMsg, snap) {
     let algoRes = null;
     try {
-      algoRes = solveByAlgorithm(scan());
+      algoRes = solveByAlgorithm(snap || scan());
     } catch (_) {
       algoRes = null;
     }
     if (algoRes) {
-      applyResult(algoRes, scan(), "fallback-algorithm");
-      return true;
+      try {
+        applyResult(algoRes, snap || scan(), "fallback-algorithm");
+        return true;
+      } catch (_) {}
     }
-    setStatus(`Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: ${aiErrMsg}`);
+    const sampleQ = snap && snap.questionText ? String(snap.questionText).slice(0, 110) : "";
+    setStatus(
+      `Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: ${aiErrMsg}` +
+      (sampleQ ? `\nĐề quét được: ${sampleQ}` : "")
+    );
     return false;
   }
 
@@ -481,9 +517,10 @@
     busy = true;
     elStart.disabled = true;
     saveCfg();
+    let s1 = null;
     try {
       setStatus("Đang quét câu hỏi...");
-      const s1 = scan();
+      s1 = scan();
 
       const modeHint = s1.isGraph
         ? 'Trả về JSON: {"type":"graph","reason":"...","points":[{"x":0,"y":6},{"x":4,"y":0}]}.'
@@ -501,13 +538,13 @@
 
       setStatus(`Đang gọi ${cfg.provider} (${cfg.model})...`);
       const { raw, label } = await callApi(cfg, prompt);
-      const match = String(raw).match(/\{[\s\S]*\}/);
+      const match = String(raw || "").match(/\{[\s\S]*\}/);
       if (!match) throw new Error("AI không trả về JSON");
       const ans = JSON.parse(match[0]);
       applyResult(ans, scan(), label);
     } catch (e) {
       const aiErrMsg = e && e.message ? e.message : String(e);
-      runAlgorithmFallback(aiErrMsg);
+      runAlgorithmFallback(aiErrMsg, s1);
     } finally {
       busy = false;
       elStart.disabled = false;
