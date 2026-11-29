@@ -22,7 +22,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.1 ACCURATE</span>
+      <span>KA AI V6.3 FIX D & INPUT</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +35,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:150px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.1.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:165px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.3.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -120,31 +120,61 @@
       if (panel.contains(el)) return false;
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
-      return r.width >= 20 && r.height >= 20 && s.display !== "none" && s.visibility !== "hidden" && parseFloat(s.opacity) > 0;
+      return r.width >= 16 && r.height >= 16 && s.display !== "none" && s.visibility !== "hidden" && parseFloat(s.opacity) > 0;
+    });
+
+    const inputs = visible
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < 55 || r.top > window.innerHeight * 0.9) return false;
+        if (el.matches('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]')) {
+          return true;
+        }
+        const role = (el.getAttribute("role") || "").toLowerCase();
+        const aria = (el.getAttribute("aria-label") || "").toLowerCase();
+        if ((role === "textbox" || role === "spinbutton" || /answer|input|đáp án|nhập/i.test(aria)) && r.width >= 24 && r.height >= 20 && r.height <= 90) {
+          return true;
+        }
+        return false;
+      })
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+
+    const uniqueInputs = [];
+    inputs.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const dup = uniqueInputs.some((u) => Math.abs(u.x - (r.left + r.width / 2)) < 12 && Math.abs(u.y - (r.top + r.height / 2)) < 12);
+      if (!dup) {
+        uniqueInputs.push({
+          index: uniqueInputs.length,
+          el,
+          x: Math.round(r.left + r.width / 2),
+          y: Math.round(r.top + r.height / 2)
+        });
+      }
     });
 
     const questionText = visible
       .filter((el) => {
         const r = el.getBoundingClientRect();
-        return r.top >= 55 && r.top < window.innerHeight * 0.75 && r.height >= 16 && r.height < 140;
+        return r.top >= 65 && r.top < window.innerHeight * 0.78 && r.height >= 16 && r.height < 160;
       })
       .map(cleanText)
-      .filter((t, i, a) => t && t.length < 300 && a.indexOf(t) === i)
+      .filter((t, i, a) => t && t.length < 300 && !/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố)$/i.test(t) && a.indexOf(t) === i)
       .join(" | ")
       .slice(0, 2200);
 
     const rows = visible
       .filter((el) => {
         const r = el.getBoundingClientRect();
-        if (r.top < 55 || r.top > window.innerHeight * 0.85) return false;
-        if (r.width < window.innerWidth * 0.6 || r.height < 34 || r.height > 150) return false;
+        if (r.top < 65 || r.top > window.innerHeight * 0.92) return false;
+        if (r.width < window.innerWidth * 0.55 || r.height < 32 || r.height > 165) return false;
         const t = cleanText(el);
-        if (!t || t.length > 220) return false;
-        if (/^(bỏ qua|kiểm tra kết quả|tiếp theo|ẩn|bắt đầu)/i.test(t)) return false;
+        if (!t || t.length > 240) return false;
+        if (/^(bỏ qua|kiểm tra kết quả|kiểm tra lại|gợi ý|tiếp theo|ẩn|bắt đầu|nội dung liên quan|thông báo sự cố)/i.test(t)) return false;
         const hasChildRow = visible.some((o) => {
           if (o === el || !el.contains(o)) return false;
           const or = o.getBoundingClientRect();
-          return or.width >= window.innerWidth * 0.55 && or.height >= 32 && or.height < r.height - 4;
+          return or.width >= window.innerWidth * 0.5 && or.height >= 30 && or.height < r.height - 3;
         });
         if (hasChildRow) return false;
         return /^[A-E]\b/.test(t) || Boolean(el.querySelector('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg'));
@@ -154,7 +184,7 @@
     const choices = [];
     rows.forEach((el) => {
       const r = el.getBoundingClientRect();
-      const dup = choices.some((c) => Math.abs(c.top - r.top) < 12);
+      const dup = choices.some((c) => Math.abs(c.top - r.top) < 10);
       if (!dup) {
         choices.push({
           index: choices.length,
@@ -167,14 +197,7 @@
       }
     });
 
-    const inputs = visible
-      .filter((el) => el.matches('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]'))
-      .map((el, index) => {
-        const r = el.getBoundingClientRect();
-        return { index, el, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-      });
-
-    return { questionText, choices, inputs };
+    return { questionText, choices, inputs: uniqueInputs };
   }
 
   function clickEl(el, x, y) {
@@ -182,7 +205,7 @@
     const r = el ? el.getBoundingClientRect() : null;
     const cx = r ? Math.round(r.left + r.width / 2) : x;
     const cy = r ? Math.round(r.top + r.height / 2) : y;
-    const inner = el && el.querySelector ? el.querySelector('button, [role="radio"], [role="checkbox"], input, label') : null;
+    const inner = el && el.querySelector ? el.querySelector('button, [role="radio"], [role="checkbox"], input, textarea, [contenteditable="true"], label') : null;
     const target = inner || document.elementFromPoint(cx, cy) || el;
     const ev = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
     if (window.PointerEvent) {
@@ -193,18 +216,58 @@
     target.dispatchEvent(new MouseEvent("mouseup", ev));
     target.dispatchEvent(new MouseEvent("click", ev));
     if (typeof target.click === "function") target.click();
-    return { x: cx, y: cy };
+    return { x: cx, y: cy, target };
   }
 
   function fillEl(el, val) {
-    el.focus();
-    const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-    if (setter) setter.call(el, String(val));
-    else if (el.isContentEditable) el.textContent = String(val);
-    else el.value = String(val);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+    const target = el.matches('input, textarea, [contenteditable="true"]')
+      ? el
+      : (el.querySelector && el.querySelector('input, textarea, [contenteditable="true"]')) || el;
+    target.focus();
+    const str = String(val);
+    if (target.isContentEditable) {
+      target.textContent = str;
+    } else {
+      const proto = target.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      if (setter) setter.call(target, str);
+      else target.value = str;
+    }
+    target.dispatchEvent(new InputEvent("input", { bubbles: true, data: str, inputType: "insertText" }));
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.dispatchEvent(new Event("change", { bubbles: true }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+  }
+
+  function pickChoice(choices, ans) {
+    if (!choices || !choices.length) return null;
+    const rawAns = String(ans.answer || "").trim();
+    const letterMatch =
+      rawAns.match(/^[A-E]\b/i) ||
+      String(ans.reason || "").match(/đáp án(?:\s+đúng)?\s*(?:là)?\s*[:\-]?\s*([A-E])\b/i) ||
+      String(ans.reason || "").match(/\bchọn\s+([A-E])\b/i);
+
+    if (letterMatch) {
+      const ch = letterMatch[1].toUpperCase();
+      const byLetter = choices.find((c) => new RegExp("^" + ch + "\\b", "i").test(c.text.trim()));
+      if (byLetter) return byLetter;
+      const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
+      if (letterMap[ch] !== undefined && choices[letterMap[ch]]) {
+        return choices[letterMap[ch]];
+      }
+    }
+
+    if (rawAns) {
+      const low = rawAns.toLowerCase().replace(/\s+/g, " ");
+      const exact = choices.find((c) => c.text.toLowerCase().replace(/\s+/g, " ").includes(low));
+      if (exact) return exact;
+    }
+
+    const idx = Number(ans.index);
+    if (Number.isInteger(idx) && idx >= 0 && idx < choices.length) {
+      return choices[idx];
+    }
+    return null;
   }
 
   async function callApi(c, prompt) {
@@ -228,7 +291,7 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.1";
+      headers["X-Title"] = "KA AI V6.3";
     }
     const res = await fetchTimeout(endpoint, {
       method: "POST",
@@ -254,14 +317,18 @@
       if (!cfg.baseUrl) throw new Error("Chưa nhập Base URL");
 
       const s1 = scan();
-      if (!s1.choices.length && !s1.inputs.length) {
+      const hasInput = s1.inputs.length > 0;
+      if (!s1.choices.length && !hasInput) {
         throw new Error("Không tìm thấy đáp án hoặc ô nhập trên màn hình");
       }
 
+      const modeHint = hasInput
+        ? 'Đây là câu tự luận có ô nhập. Hãy trả về {"type":"input","reason":"...","values":["giá trị số hoặc biểu thức"]}.'
+        : 'Đây là câu trắc nghiệm. Hãy trả về {"type":"choice","reason":"...","index":0,"answer":"..."}.';
+
       const prompt = [
-        "Giải chính xác từng bước ngắn gọn trong 'reason', sau đó trả về DUY NHẤT 1 object JSON hợp lệ:",
-        'Trắc nghiệm: {"type":"choice","reason":"...","index":0,"answer":"..."}',
-        'Tự luận: {"type":"input","reason":"...","values":["..."]}',
+        modeHint,
+        "Giải chính xác từng bước ngắn gọn trong 'reason', chỉ dùng số và dữ kiện có trong 'Câu hỏi', sau đó trả về DUY NHẤT 1 object JSON hợp lệ:",
         `Số ô nhập: ${s1.inputs.length}`,
         `Lựa chọn:\n${s1.choices.map((x) => `[${x.index}] ${x.text}`).join("\n")}`,
         `Câu hỏi:\n${s1.questionText}`
@@ -274,25 +341,26 @@
       const ans = JSON.parse(match[0]);
       const s2 = scan();
 
-      if (ans.type === "choice") {
-        const idx = Number(ans.index);
-        const pick =
-          (Number.isInteger(idx) && idx >= 0 && s2.choices[idx]) ||
-          s2.choices.find((x) => ans.answer && x.text.toLowerCase().includes(String(ans.answer).toLowerCase())) ||
-          s2.choices[0];
-        if (!pick) throw new Error("Không thấy lựa chọn để bấm");
-        const pt = clickEl(pick.el, pick.x, pick.y);
-        setStatus(`Đã chọn [${pick.index}] (${pt.x}, ${pt.y}) [${label}]\nLý do: ${ans.reason || ""}`);
-      } else if (ans.type === "input") {
-        const vals = Array.isArray(ans.values) ? ans.values : [];
+      if (hasInput || ans.type === "input") {
+        const vals = Array.isArray(ans.values)
+          ? ans.values
+          : (ans.answer !== undefined && ans.answer !== null ? [String(ans.answer)] : []);
         if (!s2.inputs.length || !vals.length) throw new Error("Thiếu ô nhập hoặc giá trị");
         let pt = { x: 0, y: 0 };
         vals.forEach((v, i) => {
-          if (!s2.inputs[i]) return;
-          pt = clickEl(s2.inputs[i].el, s2.inputs[i].x, s2.inputs[i].y);
-          fillEl(s2.inputs[i].el, v);
+          const inp = s2.inputs[i] || s2.inputs[0];
+          if (!inp) return;
+          pt = clickEl(inp.el, inp.x, inp.y);
+          fillEl(inp.el, v);
         });
         setStatus(`Đã điền "${vals.join(", ")}" (${pt.x}, ${pt.y}) [${label}]\nLý do: ${ans.reason || ""}`);
+      } else if (ans.type === "choice") {
+        const pick = pickChoice(s2.choices, ans);
+        if (!pick) {
+          throw new Error(`Không khớp đáp án (index=${ans.index}, answer=${ans.answer || ""})`);
+        }
+        const pt = clickEl(pick.el, pick.x, pick.y);
+        setStatus(`Đã chọn [${pick.index}] ${pick.text.slice(0, 40)} (${pt.x}, ${pt.y}) [${label}]\nLý do: ${ans.reason || ""}`);
       } else {
         throw new Error("Định dạng đáp án không hỗ trợ");
       }
