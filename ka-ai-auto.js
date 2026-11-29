@@ -123,6 +123,31 @@
     panel.style.display = "none";
   };
 
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = setTimeout(() => {
+      if (controller) controller.abort();
+    }, timeoutMs);
+
+    try {
+      const fetchPromise = fetch(
+        url,
+        controller ? Object.assign({}, options, { signal: controller.signal }) : options
+      );
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Hết thời gian chờ (Timeout)")), timeoutMs)
+      );
+      return await Promise.race([fetchPromise, timeoutPromise]);
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Hết thời gian chờ (Timeout)");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function getText(el) {
     if (!el) return "";
     const clone = el.cloneNode(true);
@@ -317,7 +342,11 @@
     ];
 
     try {
-      const res = await fetch(`${cleanBase}/v1beta/models?key=${encodeURIComponent(key)}`);
+      const res = await fetchWithTimeout(
+        `${cleanBase}/v1beta/models?key=${encodeURIComponent(key)}`,
+        {},
+        8000
+      );
       if (!res.ok) return fallbackList;
       const data = await res.json();
       const models = Array.isArray(data.models) ? data.models : [];
@@ -340,7 +369,7 @@
         ...supported.filter((n) => !/flash/i.test(n)),
         ...fallbackList
       ];
-      const unique = [...new Set(ordered)];
+      const unique = [...new Set(ordered)].slice(0, 6);
       cachedGeminiModelsByKey[cacheKey] = unique;
       return unique;
     } catch (_) {
@@ -348,7 +377,7 @@
     }
   }
 
-  async function askGemini(currentCfg, prompt) {
+  async function askGemini(currentCfg, prompt, onProgress) {
     const cleanBase = (currentCfg.baseUrl || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
     const candidates = currentCfg.model
       ? [currentCfg.model, ...(await discoverGeminiModels(cleanBase, currentCfg.apiKey))]
@@ -359,14 +388,21 @@
 
     for (let i = 0; i < uniqueModels.length; i++) {
       const m = uniqueModels[i];
+      if (typeof onProgress === "function") {
+        onProgress(`Đang thử model ${i + 1}/${uniqueModels.length}: ${m}...`);
+      }
       const url = `${cleanBase}/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(currentCfg.apiKey)}`;
       try {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-        });
-        if (res.status === 400 || res.status === 404 || res.status === 429) {
+        const res = await fetchWithTimeout(
+          url,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+          },
+          12000
+        );
+        if (res.status === 400 || res.status === 404 || res.status === 429 || res.status === 503) {
           lastErr = new Error(`HTTP ${res.status} (${m})`);
           continue;
         }
@@ -376,16 +412,20 @@
         return { parsed: parseJsonAnswer(raw), usedLabel: `gemini:${m}` };
       } catch (err) {
         lastErr = err instanceof Error ? err : new Error(String(err));
-        if (!/HTTP (400|404|429)/.test(lastErr.message)) throw lastErr;
+        if (!/HTTP (400|404|429|503)|Timeout/i.test(lastErr.message)) throw lastErr;
       }
     }
     throw lastErr;
   }
 
-  async function askOpenAiCompatible(currentCfg, prompt) {
+  async function askOpenAiCompatible(currentCfg, prompt, onProgress) {
     const preset = PROVIDER_PRESETS[currentCfg.provider] || PROVIDER_PRESETS.openai;
     const cleanBase = (currentCfg.baseUrl || preset.baseUrl).replace(/\/+$/, "");
     const model = currentCfg.model || preset.defaultModel || "gpt-4o-mini";
+
+    if (typeof onProgress === "function") {
+      onProgress(`Đang gọi ${currentCfg.provider}/${model}...`);
+    }
 
     const endpoint = /\/chat\/completions$/i.test(cleanBase)
       ? cleanBase
@@ -401,15 +441,19 @@
       headers["X-Title"] = "KA AI SCAN V5 MULTI";
     }
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model,
-        temperature: 0.1,
-        messages: [{ role: "user", content: prompt }]
-      })
-    });
+    const res = await fetchWithTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          messages: [{ role: "user", content: prompt }]
+        })
+      },
+      12000
+    );
 
     const textBody = await res.text();
     if (!res.ok) {
@@ -430,12 +474,12 @@
     return { parsed: parseJsonAnswer(raw), usedLabel: `${currentCfg.provider}:${model}` };
   }
 
-  async function askAI(currentCfg, scanData) {
+  async function askAI(currentCfg, scanData, onProgress) {
     const prompt = buildPrompt(scanData);
     if (currentCfg.provider === "gemini") {
-      return askGemini(currentCfg, prompt);
+      return askGemini(currentCfg, prompt, onProgress);
     }
-    return askOpenAiCompatible(currentCfg, prompt);
+    return askOpenAiCompatible(currentCfg, prompt, onProgress);
   }
 
   startBtn.onclick = async () => {
@@ -456,7 +500,9 @@
       }
 
       statusBox.textContent = `Thấy ${s1.choices.length} lựa chọn, ${s1.inputs.length} ô nhập. Đang hỏi AI (${cfg.provider})...`;
-      const { parsed: ans, usedLabel } = await askAI(cfg, s1);
+      const { parsed: ans, usedLabel } = await askAI(cfg, s1, (msg) => {
+        statusBox.textContent = msg;
+      });
       const s2 = scanScreen();
 
       if (ans.type === "choice") {
