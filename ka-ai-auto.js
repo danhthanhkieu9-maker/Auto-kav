@@ -22,7 +22,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.5 SOLVER</span>
+      <span>KA AI V6.6 GRAPH</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +35,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:165px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.5.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:175px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.6.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -115,6 +115,78 @@
     return (clone.innerText || clone.textContent || "").replace(/\s+/g, " ").trim();
   }
 
+  function findGraphBox() {
+    const svgs = Array.from(document.querySelectorAll("svg")).filter((svg) => {
+      if (panel.contains(svg)) return false;
+      const r = svg.getBoundingClientRect();
+      return r.width >= 180 && r.height >= 180 && r.top > 50 && r.top < window.innerHeight * 0.9;
+    });
+    if (!svgs.length) return null;
+    svgs.sort((a, b) => {
+      const ra = a.getBoundingClientRect();
+      const rb = b.getBoundingClientRect();
+      return (rb.width * rb.height) - (ra.width * ra.height);
+    });
+    const svg = svgs[0];
+    const rect = svg.getBoundingClientRect();
+    const circles = Array.from(svg.querySelectorAll("circle")).filter((c) => {
+      const r = c.getBoundingClientRect();
+      return r.width >= 6 && r.height >= 6;
+    });
+    return { svg, rect, circles };
+  }
+
+  function dragElementTo(el, x1, y1, x2, y2) {
+    const target = el || document.elementFromPoint(x1, y1);
+    if (!target) return;
+    const mk = (type, x, y) => {
+      if (window.PointerEvent) {
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, view: window,
+          clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", isPrimary: true
+        }));
+      }
+      target.dispatchEvent(new MouseEvent(type.replace("pointer", "mouse"), {
+        bubbles: true, cancelable: true, view: window, clientX: x, clientY: y
+      }));
+    };
+    mk("pointerdown", x1, y1);
+    const steps = 8;
+    for (let i = 1; i <= steps; i++) {
+      const mx = Math.round(x1 + ((x2 - x1) * i) / steps);
+      const my = Math.round(y1 + ((y2 - y1) * i) / steps);
+      mk("pointermove", mx, my);
+    }
+    mk("pointerup", x2, y2);
+  }
+
+  function tryPlotPoints(points, minCoord = -10, maxCoord = 10) {
+    const g = findGraphBox();
+    if (!g || !Array.isArray(points) || points.length < 2) return false;
+    const span = maxCoord - minCoord;
+    const toScreen = (pt) => {
+      const nx = (Number(pt.x) - minCoord) / span;
+      const ny = (maxCoord - Number(pt.y)) / span;
+      return {
+        sx: Math.round(g.rect.left + nx * g.rect.width),
+        sy: Math.round(g.rect.top + ny * g.rect.height)
+      };
+    };
+
+    const handles = g.circles.slice(0, 2);
+    if (handles.length < 2) return false;
+
+    points.slice(0, 2).forEach((pt, idx) => {
+      const h = handles[idx];
+      const hr = h.getBoundingClientRect();
+      const startX = Math.round(hr.left + hr.width / 2);
+      const startY = Math.round(hr.top + hr.height / 2);
+      const goal = toScreen(pt);
+      dragElementTo(h, startX, startY, goal.sx, goal.sy);
+    });
+    return true;
+  }
+
   function scan() {
     const visible = Array.from(document.querySelectorAll("body *")).filter((el) => {
       if (panel.contains(el)) return false;
@@ -163,7 +235,9 @@
       .join(" | ")
       .slice(0, 2600);
 
-    const rows = visible
+    const isGraph = Boolean(findGraphBox()) && /vẽ đường thẳng|biểu diễn|đồ thị|mặt phẳng tọa độ/i.test(questionText);
+
+    const rows = isGraph ? [] : visible
       .filter((el) => {
         const r = el.getBoundingClientRect();
         if (r.top < 65 || r.top > window.innerHeight * 0.92) return false;
@@ -197,7 +271,7 @@
       }
     });
 
-    return { questionText, choices, inputs: uniqueInputs };
+    return { questionText, choices, inputs: uniqueInputs, isGraph };
   }
 
   function clickEl(el, x, y) {
@@ -291,7 +365,7 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.5";
+      headers["X-Title"] = "KA AI V6.6";
     }
     const res = await fetchTimeout(endpoint, {
       method: "POST",
@@ -318,13 +392,15 @@
 
       const s1 = scan();
       const hasInput = s1.inputs.length > 0;
-      if (!s1.choices.length && !hasInput) {
-        throw new Error("Không tìm thấy đáp án hoặc ô nhập trên màn hình");
+      if (!s1.choices.length && !hasInput && !s1.isGraph) {
+        throw new Error("Không tìm thấy đáp án, ô nhập hoặc đồ thị trên màn hình");
       }
 
-      const modeHint = hasInput
-        ? 'Đây là câu tự luận có ô nhập. Cặp nghiệm (x; y) luôn gồm x ở trước, y ở sau. Nếu đã biết y thì thay đúng vào y rồi giải tìm x; nếu đã biết x thì thay đúng vào x rồi tính y. Không tự bịa giá trị không có trong đề. Trả về {"type":"input","reason":"...","values":["giá trị số hoặc biểu thức"]}.'
-        : 'Đây là câu trắc nghiệm. Hãy trả về {"type":"choice","reason":"...","index":0,"answer":"..."}.';
+      const modeHint = s1.isGraph
+        ? 'Đây là bài vẽ đường thẳng trên đồ thị tọa độ (thường từ -10 đến 10). Hãy tìm 2 điểm có tọa độ nguyên đẹp thỏa mãn phương trình và trả về {"type":"graph","reason":"...","points":[{"x":0,"y":6},{"x":4,"y":0}]}.'
+        : hasInput
+          ? 'Đây là câu tự luận có ô nhập. Cặp nghiệm (x; y) luôn gồm x ở trước, y ở sau. Nếu đã biết y thì thay đúng vào y rồi giải tìm x; nếu đã biết x thì thay đúng vào x rồi tính y. Không tự bịa giá trị không có trong đề. Trả về {"type":"input","reason":"...","values":["giá trị số hoặc biểu thức"]}.'
+          : 'Đây là câu trắc nghiệm. Hãy trả về {"type":"choice","reason":"...","index":0,"answer":"..."}.';
 
       const prompt = [
         modeHint,
@@ -341,7 +417,15 @@
       const ans = JSON.parse(match[0]);
       const s2 = scan();
 
-      if (hasInput || ans.type === "input") {
+      if (s1.isGraph || ans.type === "graph") {
+        const pts = Array.isArray(ans.points) ? ans.points : [];
+        const ok = tryPlotPoints(pts, -10, 10);
+        const ptStr = pts.map((p) => `(${p.x}; ${p.y})`).join(" và ");
+        setStatus(
+          (ok ? "Đã kéo thử đồ thị tới: " : "2 điểm chuẩn (kéo tay nếu chưa ăn): ") +
+          `${ptStr || "(không rõ)"} [${label}]\nLý do: ${ans.reason || ""}`
+        );
+      } else if (hasInput || ans.type === "input") {
         const vals = Array.isArray(ans.values)
           ? ans.values
           : (ans.answer !== undefined && ans.answer !== null ? [String(ans.answer)] : []);
