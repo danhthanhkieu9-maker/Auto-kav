@@ -37,7 +37,7 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V6.8.6</span>" +
+      "<span>KA AI V6.8.7</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
@@ -50,7 +50,7 @@
     '<input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />' +
     '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.6.</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.7.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
@@ -83,27 +83,15 @@
 
   function queryAll(sel, root) {
     var ctx = root || document;
-    try {
-      return toArr(ctx.querySelectorAll(sel));
-    } catch (_) {
-      return [];
-    }
+    try { return toArr(ctx.querySelectorAll(sel)); } catch (_) { return []; }
   }
 
   function rectOf(el) {
-    try {
-      return el.getBoundingClientRect();
-    } catch (_) {
-      return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
-    }
+    try { return el.getBoundingClientRect(); } catch (_) { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; }
   }
 
   function styleOf(el) {
-    try {
-      return window.getComputedStyle(el);
-    } catch (_) {
-      return { display: "block", visibility: "visible", opacity: "1" };
-    }
+    try { return window.getComputedStyle(el); } catch (_) { return { display: "block", visibility: "visible", opacity: "1" }; }
   }
 
   elProvider.value = PRESETS[cfg.provider] ? cfg.provider : "openrouter";
@@ -122,9 +110,7 @@
     cfg.apiKey = safeStr(elKey.value).trim();
     elBase.value = cfg.baseUrl;
     try {
-      if (window.localStorage) {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
-      }
+      if (window.localStorage) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
     } catch (_) {}
   }
 
@@ -172,12 +158,8 @@
         try { txt = safeStr(xhr.responseText); } catch (_) {}
         resolve({ ok: st >= 200 && st < 300, status: st, text: txt });
       };
-      xhr.onerror = function () {
-        reject(new Error("Lỗi kết nối mạng"));
-      };
-      xhr.ontimeout = function () {
-        reject(new Error("Timeout"));
-      };
+      xhr.onerror = function () { reject(new Error("Lỗi kết nối mạng")); };
+      xhr.ontimeout = function () { reject(new Error("Timeout")); };
 
       try {
         xhr.send(safeStr(payloadStr));
@@ -271,9 +253,7 @@
           break;
         }
       }
-      if (!dup) {
-        uniqueInputs.push({ index: uniqueInputs.length, el: el, x: cx, y: cy });
-      }
+      if (!dup) uniqueInputs.push({ index: uniqueInputs.length, el: el, x: cx, y: cy });
     }
 
     var qParts = [];
@@ -306,9 +286,7 @@
         if (hasChildRow) return false;
         return /^[A-E]\b/.test(t) || queryAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg', el).length > 0;
       })
-      .sort(function (a, b) {
-        return rectOf(a).top - rectOf(b).top;
-      });
+      .sort(function (a, b) { return rectOf(a).top - rectOf(b).top; });
 
     var choices = [];
     for (var c = 0; c < rows.length; c++) {
@@ -384,29 +362,75 @@
     try { target.dispatchEvent(new Event("change", { bubbles: true })); } catch (_) {}
   }
 
-  function parseLinearEq(str) {
-    var norm = safeStr(str).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
-    var m = norm.match(/([+-]?\d*(?:\.\d+)?)x([+-]\d*(?:\.\d+)?)y=([+-]?\d+(?:\.\d+)?)/i);
-    if (!m) return null;
-    var parseCoeff = function (s) {
-      if (!s || s === "+") return 1;
-      if (s === "-") return -1;
-      var n = Number(s);
-      return isFinite(n) ? n : NaN;
-    };
-    var a = parseCoeff(m[1]);
-    var b = parseCoeff(m[2]);
-    var c = Number(m[3]);
-    if (!isFinite(a) || !isFinite(b) || !isFinite(c)) return null;
-    return { a: a, b: b, c: c };
+  function evalSimpleLinearExpr(expr) {
+    var s = safeStr(expr).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
+    if (!s) return null;
+    // Khai triển ngoặc dạng k(ax+by+c)
+    s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
+      var k = kRaw === "" || kRaw === "+" ? 1 : kRaw === "-" ? -1 : Number(kRaw);
+      if (!isFinite(k)) return "";
+      var tokens = inner.match(/[+-]?[^+-]+/g) || [];
+      return tokens.map(function (tk) {
+        var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x$/i);
+        if (mX) {
+          var cX = mX[1] === "" || mX[1] === "+" ? 1 : mX[1] === "-" ? -1 : Number(mX[1]);
+          return (k * cX) + "x";
+        }
+        var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y$/i);
+        if (mY) {
+          var cY = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(mY[1]);
+          return (k * cY) + "y";
+        }
+        var nC = Number(tk);
+        return isFinite(nC) ? String(k * nC) : "";
+      }).join("+").replace(/\+\-/g, "-");
+    });
+
+    if (/\/x|\/y|√|sqrt|\^2|x\^|y\^|xy/i.test(s)) return null;
+    var tokens = s.match(/[+-]?[^+-]+/g) || [];
+    var ax = 0, by = 0, num = 0;
+    for (var i = 0; i < tokens.length; i++) {
+      var tk = tokens[i];
+      var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x$/i);
+      if (mX) {
+        var cx = mX[1] === "" || mX[1] === "+" ? 1 : mX[1] === "-" ? -1 : Number(mX[1]);
+        if (!isFinite(cx)) return null;
+        ax += cx;
+        continue;
+      }
+      var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y$/i);
+      if (mY) {
+        var cy = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(mY[1]);
+        if (!isFinite(cy)) return null;
+        by += cy;
+        continue;
+      }
+      var val = Number(tk);
+      if (!isFinite(val)) return null;
+      num += val;
+    }
+    return { ax: ax, by: by, num: num };
   }
 
-  function isValidLinearTwoVar(eqStr) {
-    var s = safeStr(eqStr).replace(/−/g, "-").replace(/\s+/g, "");
-    if (/\/x|\/y|√|sqrt|\^2|x\^|y\^|xy/i.test(s)) return false;
-    var eq = parseLinearEq(s);
-    if (!eq) return false;
-    return Math.abs(eq.a) > 1e-9 || Math.abs(eq.b) > 1e-9;
+  function isValidLinearTwoVarEq(eqStr) {
+    var raw = safeStr(eqStr).replace(/−/g, "-").replace(/,/g, ".");
+    if (/\/x|\/y|√|sqrt|\^2|x\^|y\^|xy/i.test(raw)) return false;
+    var parts = raw.split("=");
+    if (parts.length !== 2) return false;
+    var left = evalSimpleLinearExpr(parts[0]);
+    var right = evalSimpleLinearExpr(parts[1]);
+    if (!left || !right) return false;
+    var a = left.ax - right.ax;
+    var b = left.by - right.by;
+    return Math.abs(a) > 1e-9 || Math.abs(b) > 1e-9;
+  }
+
+  function extractEquationsFromChoiceText(choiceText) {
+    var t = safeStr(choiceText).replace(/^[A-E]\s*/i, "").replace(/−/g, "-").replace(/,/g, ".");
+    var eqMatches = t.match(/[^=;]+=\s*[+-]?\d*(?:\.\d+)?(?:\s*\([^()]+\))?/g) || [];
+    return eqMatches.map(function (item) {
+      return item.replace(/^.*?(?=[+-]?\d*(?:\.\d+)?[xy]|[+-]?\d*(?:\.\d+)?\s*\()/i, "").trim();
+    }).filter(Boolean);
   }
 
   function solveByAlgorithm(s) {
@@ -415,20 +439,12 @@
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
       for (var idx = 0; idx < s.choices.length; idx++) {
         var ch = s.choices[idx];
-        var cleaned = safeStr(ch.text).replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
-        var eqs = [];
-        for (var i = 0; i < cleaned.length; i++) {
-          var matchEq = cleaned.slice(i).match(/^([+-]?\d*(?:\.\d+)?x[+-]\d*(?:\.\d+)?y=[+-]?\d+(?:\.\d+)?)/i);
-          if (matchEq) {
-            eqs.push(matchEq[1]);
-            i += matchEq[1].length - 1;
-          }
-        }
-        if (eqs.length >= 2 && eqs.every(isValidLinearTwoVar)) {
+        var eqs = extractEquationsFromChoiceText(ch.text);
+        if (eqs.length >= 2 && eqs.every(isValidLinearTwoVarEq)) {
           return {
             type: "choice",
             choice: ch,
-            reason: "[Thuật toán] " + eqs[0] + " và " + eqs[1] + " đều hợp lệ."
+            reason: "[Thuật toán] Hệ hợp lệ: " + eqs[0] + " và " + eqs[1] + "."
           };
         }
       }
@@ -484,79 +500,6 @@
     return null;
   }
 
-  function pickChoice(choices, ans) {
-    if (!choices || !choices.length || !ans) return null;
-    var rawAns = safeStr(ans.answer).trim();
-    var letterMatch =
-      rawAns.match(/^[A-E]\b/i) ||
-      safeStr(ans.reason).match(/đáp án(?:\s+đúng)?\s*(?:là)?\s*[:\-]?\s*([A-E])\b/i) ||
-      safeStr(ans.reason).match(/\bchọn\s+([A-E])\b/i);
-
-    if (letterMatch) {
-      var ch = letterMatch[1].toUpperCase();
-      var byLetter = choices.find(function (c) {
-        return new RegExp("^" + ch + "\\b", "i").test(safeStr(c.text).trim());
-      });
-      if (byLetter) return byLetter;
-      var letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
-      if (letterMap[ch] !== undefined && choices[letterMap[ch]]) return choices[letterMap[ch]];
-    }
-
-    if (rawAns) {
-      var low = rawAns.toLowerCase().replace(/\s+/g, " ");
-      var exact = choices.find(function (c) {
-        return safeStr(c.text).toLowerCase().replace(/\s+/g, " ").indexOf(low) !== -1;
-      });
-      if (exact) return exact;
-    }
-
-    var idx = Number(ans.index);
-    if (Math.floor(idx) === idx && idx >= 0 && idx < choices.length) return choices[idx];
-    return null;
-  }
-
-  async function callApi(c, prompt) {
-    if (!c.apiKey) throw new Error("Chưa nhập API Key");
-    if (!c.baseUrl) throw new Error("Chưa nhập Base URL");
-
-    var base = safeStr(c.baseUrl).replace(/\/+$/, "");
-    var model = safeStr(c.model) || (PRESETS[c.provider] && PRESETS[c.provider].model) || "openrouter/free";
-
-    if (c.provider === "gemini") {
-      var url = base + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(c.apiKey);
-      var bodyStr = JSON.stringify({ contents: [{ parts: [{ text: safeStr(prompt) }] }] });
-      var res = await postJsonXhr(url, { "Content-Type": "application/json" }, bodyStr);
-      if (!res.ok) throw new Error("HTTP " + res.status + " (" + model + ")");
-      var data = JSON.parse(res.text);
-      var textOut = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
-        ? data.candidates[0].content.parts[0].text
-        : "";
-      return { raw: safeStr(textOut), label: "gemini:" + model };
-    }
-
-    var endpoint = /\/chat\/completions$/i.test(base) ? base : base + "/chat/completions";
-    var headers = { "Content-Type": "application/json", Authorization: "Bearer " + c.apiKey };
-    if (c.provider === "openrouter") {
-      var orig = "";
-      try { orig = window.location && window.location.origin ? safeStr(window.location.origin) : ""; } catch (_) {}
-      headers["HTTP-Referer"] = orig || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.8.6";
-    }
-    var reqBody = JSON.stringify({
-      model: model,
-      temperature: 0,
-      messages: [{ role: "user", content: safeStr(prompt) }]
-    });
-    var chatRes = await postJsonXhr(endpoint, headers, reqBody);
-    if (!chatRes.ok) throw new Error("HTTP " + chatRes.status + " (" + model + ")");
-    var chatData;
-    try { chatData = JSON.parse(chatRes.text); } catch (_) { throw new Error("Phản hồi không phải JSON"); }
-    var msgOut = chatData && chatData.choices && chatData.choices[0] && chatData.choices[0].message
-      ? chatData.choices[0].message.content
-      : "";
-    return { raw: safeStr(msgOut), label: c.provider + ":" + model };
-  }
-
   function applyResult(resObj, s2, labelText) {
     if (!resObj) throw new Error("Không có kết quả");
     if (resObj.type === "graph") {
@@ -581,7 +524,7 @@
     }
 
     if (resObj.type === "choice") {
-      var pick = resObj.choice || pickChoice(s2.choices, resObj);
+      var pick = resObj.choice;
       if (!pick) throw new Error("Không khớp đáp án");
       var cPt = clickEl(pick.el, pick.x, pick.y);
       setStatus("Đã chọn [" + pick.index + "] " + safeStr(pick.text).slice(0, 40) + " (" + cPt.x + ", " + cPt.y + ") [" + labelText + "]\n" + safeStr(resObj.reason));
@@ -594,18 +537,14 @@
   function runAlgorithmFallback(aiErrMsg, snap) {
     var curSnap = snap || scan();
     var algoRes = null;
-    try {
-      algoRes = solveByAlgorithm(curSnap);
-    } catch (_) {
-      algoRes = null;
-    }
+    try { algoRes = solveByAlgorithm(curSnap); } catch (_) { algoRes = null; }
     if (algoRes) {
       try {
         applyResult(algoRes, curSnap, "fallback-algorithm");
         return true;
       } catch (_) {}
     }
-    var sampleQ = curSnap && curSnap.questionText ? safeStr(curSnap.questionText).slice(0, 110) : "";
+    var sampleQ = curSnap && curSnap.questionText ? safeStr(curSnap.questionText).slice(0, 120) : "";
     setStatus(
       "Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: " + safeStr(aiErrMsg) +
       (sampleQ ? "\nĐề quét được: " + sampleQ : "")
@@ -614,41 +553,72 @@
   }
 
   var busy = false;
-  elStart.addEventListener("click", async function () {
+  elStart.addEventListener("click", function () {
     if (busy) return;
     busy = true;
     elStart.disabled = true;
     saveCfg();
+
     var s1 = null;
     try {
       setStatus("Đang quét câu hỏi...");
       s1 = scan();
 
-      var modeHint = s1.isGraph
-        ? 'Trả về JSON: {"type":"graph","reason":"...","points":[{"x":0,"y":6},{"x":4,"y":0}]}.'
-        : s1.inputs.length > 0
-          ? 'Trả về JSON: {"type":"input","reason":"...","values":["..."]}. Cặp (x; y): x trước, y sau.'
-          : 'Trả về JSON: {"type":"choice","reason":"...","index":0,"answer":"A/B/C/D"}.';
+      // Ưu tiên chạy thuật toán trước nếu đã nhận diện đúng dạng bài
+      var directAlgo = null;
+      try { directAlgo = solveByAlgorithm(s1); } catch (_) { directAlgo = null; }
+      if (directAlgo) {
+        applyResult(directAlgo, s1, "algorithm");
+        busy = false;
+        elStart.disabled = false;
+        return;
+      }
 
-      var choiceLines = s1.choices.map(function (x) { return "[" + x.index + "] " + x.text; }).join("\n");
+      if (!cfg.apiKey) throw new Error("Chưa nhập API Key");
+      if (!cfg.baseUrl) throw new Error("Chưa nhập Base URL");
+
+      var base = safeStr(cfg.baseUrl).replace(/\/+$/, "");
+      var model = safeStr(cfg.model) || (PRESETS[cfg.provider] && PRESETS[cfg.provider].model) || "openrouter/free";
       var prompt = [
-        modeHint,
         "Trả về DUY NHẤT 1 object JSON hợp lệ:",
-        "Số ô nhập: " + s1.inputs.length,
-        "Lựa chọn:\n" + choiceLines,
+        '{"type":"choice","reason":"...","index":0,"answer":"A/B/C/D"}',
+        "Lựa chọn:\n" + s1.choices.map(function (x) { return "[" + x.index + "] " + x.text; }).join("\n"),
         "Nội dung trang:\n" + s1.questionText
       ].join("\n\n");
 
-      setStatus("Đang gọi " + cfg.provider + " (" + cfg.model + ")...");
-      var apiRes = await callApi(cfg, prompt);
-      var match = safeStr(apiRes.raw).match(/\{[\s\S]*\}/);
-      if (!match) throw new Error("AI không trả về JSON");
-      var ans = JSON.parse(match[0]);
-      applyResult(ans, scan(), apiRes.label);
+      setStatus("Đang gọi " + cfg.provider + " (" + model + ")...");
+
+      var endpoint = /\/chat\/completions$/i.test(base) ? base : base + "/chat/completions";
+      var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
+      if (cfg.provider === "openrouter") {
+        headers["HTTP-Referer"] = "https://khanacademy.org";
+        headers["X-Title"] = "KA AI V6.8.7";
+      }
+
+      postJsonXhr(endpoint, headers, JSON.stringify({
+        model: model,
+        temperature: 0,
+        messages: [{ role: "user", content: prompt }]
+      })).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status + " (" + model + ")");
+        var data = JSON.parse(res.text);
+        var raw = data && data.choices && data.choices[0] && data.choices[0].message ? safeStr(data.choices[0].message.content) : "";
+        var match = raw.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error("AI không trả về JSON");
+        var ans = JSON.parse(match[0]);
+        var s2 = scan();
+        var idx = Number(ans.index);
+        var ch = (isFinite(idx) && s2.choices[idx]) ? s2.choices[idx] : null;
+        if (!ch) throw new Error("Không khớp đáp án");
+        applyResult({ type: "choice", choice: ch, reason: safeStr(ans.reason) }, s2, cfg.provider + ":" + model);
+      }).catch(function (err) {
+        runAlgorithmFallback(err && err.message ? err.message : safeStr(err), s1);
+      }).finally(function () {
+        busy = false;
+        elStart.disabled = false;
+      });
     } catch (e) {
-      var aiErrMsg = e && e.message ? safeStr(e.message) : safeStr(e);
-      runAlgorithmFallback(aiErrMsg, s1);
-    } finally {
+      runAlgorithmFallback(e && e.message ? e.message : safeStr(e), s1);
       busy = false;
       elStart.disabled = false;
     }
