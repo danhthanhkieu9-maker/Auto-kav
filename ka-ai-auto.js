@@ -37,7 +37,7 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V6.8.7</span>" +
+      "<span>KA AI V6.8.8</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
@@ -50,7 +50,7 @@
     '<input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />' +
     '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.7.</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.8.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
@@ -365,7 +365,9 @@
   function evalSimpleLinearExpr(expr) {
     var s = safeStr(expr).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
     if (!s) return null;
-    // Khai triển ngoặc dạng k(ax+by+c)
+    // Bắt cả số mũ bị KaTeX bẹp thành x2, x3, y2, y3 hoặc x^2, xy
+    if (/\/x|\/y|√|sqrt|\^|[xy]\d+|xy|yx/i.test(s)) return null;
+
     s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
       var k = kRaw === "" || kRaw === "+" ? 1 : kRaw === "-" ? -1 : Number(kRaw);
       if (!isFinite(k)) return "";
@@ -386,7 +388,7 @@
       }).join("+").replace(/\+\-/g, "-");
     });
 
-    if (/\/x|\/y|√|sqrt|\^2|x\^|y\^|xy/i.test(s)) return null;
+    if (/\/x|\/y|√|sqrt|\^|[xy]\d+|xy|yx/i.test(s)) return null;
     var tokens = s.match(/[+-]?[^+-]+/g) || [];
     var ax = 0, by = 0, num = 0;
     for (var i = 0; i < tokens.length; i++) {
@@ -414,7 +416,7 @@
 
   function isValidLinearTwoVarEq(eqStr) {
     var raw = safeStr(eqStr).replace(/−/g, "-").replace(/,/g, ".");
-    if (/\/x|\/y|√|sqrt|\^2|x\^|y\^|xy/i.test(raw)) return false;
+    if (/\/x|\/y|√|sqrt|\^|[xy]\d+|xy|yx/i.test(raw)) return false;
     var parts = raw.split("=");
     if (parts.length !== 2) return false;
     var left = evalSimpleLinearExpr(parts[0]);
@@ -425,9 +427,9 @@
     return Math.abs(a) > 1e-9 || Math.abs(b) > 1e-9;
   }
 
-  function extractEquationsFromChoiceText(choiceText) {
-    var t = safeStr(choiceText).replace(/^[A-E]\s*/i, "").replace(/−/g, "-").replace(/,/g, ".");
-    var eqMatches = t.match(/[^=;]+=\s*[+-]?\d*(?:\.\d+)?(?:\s*\([^()]+\))?/g) || [];
+  function extractEquationsFromText(text) {
+    var t = safeStr(text).replace(/^[A-E]\s*/i, "").replace(/−/g, "-").replace(/,/g, ".");
+    var eqMatches = t.match(/[^=;|]+=\s*[+-]?\d*(?:\.\d+)?(?:\s*\([^()]+\))?/g) || [];
     return eqMatches.map(function (item) {
       return item.replace(/^.*?(?=[+-]?\d*(?:\.\d+)?[xy]|[+-]?\d*(?:\.\d+)?\s*\()/i, "").trim();
     }).filter(Boolean);
@@ -436,10 +438,30 @@
   function solveByAlgorithm(s) {
     if (!s || !s.questionText) return null;
 
+    // 1. Dạng Đúng / Sai: "Hệ phương trình sau có phải là hệ hai phương trình bậc nhất hai ẩn không?"
+    if (/có phải là hệ hai phương trình bậc nhất hai ẩn không/i.test(s.questionText) && s.choices.length >= 2) {
+      var choiceTrue = s.choices.find(function (c) { return /\bđúng\b/i.test(safeStr(c.text)); });
+      var choiceFalse = s.choices.find(function (c) { return /\bsai\b/i.test(safeStr(c.text)); });
+      if (choiceTrue && choiceFalse) {
+        var sysEqs = extractEquationsFromText(s.questionText);
+        if (sysEqs.length >= 2) {
+          var allValid = sysEqs.every(isValidLinearTwoVarEq);
+          return {
+            type: "choice",
+            choice: allValid ? choiceTrue : choiceFalse,
+            reason: allValid
+              ? "[Thuật toán] Cả hai phương trình (" + sysEqs[0] + "; " + sysEqs[1] + ") đều bậc nhất hai ẩn -> Đúng."
+              : "[Thuật toán] Hệ chứa phương trình không phải bậc nhất hai ẩn (" + sysEqs.join("; ") + ") -> Sai."
+          };
+        }
+      }
+    }
+
+    // 2. Dạng trắc nghiệm 4 lựa chọn A/B/C/D: "Hệ nào sau đây là hệ hai phương trình bậc nhất hai ẩn?"
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
       for (var idx = 0; idx < s.choices.length; idx++) {
         var ch = s.choices[idx];
-        var eqs = extractEquationsFromChoiceText(ch.text);
+        var eqs = extractEquationsFromText(ch.text);
         if (eqs.length >= 2 && eqs.every(isValidLinearTwoVarEq)) {
           return {
             type: "choice",
@@ -450,6 +472,7 @@
       }
     }
 
+    // 3. Dạng tự luận điền x hoặc y còn thiếu trong cặp nghiệm (x; y)
     var normQ = safeStr(s.questionText).replace(/−/g, "-");
     var eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     var pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
@@ -476,6 +499,7 @@
       }
     }
 
+    // 4. Dạng đồ thị ax + by = c: tính 2 điểm nguyên
     if (s.isGraph && eqMatch) {
       var ga = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
       var gbStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
@@ -564,7 +588,6 @@
       setStatus("Đang quét câu hỏi...");
       s1 = scan();
 
-      // Ưu tiên chạy thuật toán trước nếu đã nhận diện đúng dạng bài
       var directAlgo = null;
       try { directAlgo = solveByAlgorithm(s1); } catch (_) { directAlgo = null; }
       if (directAlgo) {
@@ -592,7 +615,7 @@
       var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
       if (cfg.provider === "openrouter") {
         headers["HTTP-Referer"] = "https://khanacademy.org";
-        headers["X-Title"] = "KA AI V6.8.7";
+        headers["X-Title"] = "KA AI V6.8.8";
       }
 
       postJsonXhr(endpoint, headers, JSON.stringify({
