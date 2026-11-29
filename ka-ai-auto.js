@@ -1,13 +1,12 @@
 (function () {
   "use strict";
-  var VERSION = "7.2.0";
+  var VERSION = "7.2.1";
   var PANEL_ID = "ka-ai-panel-v6";
 
   /* =========================================================================
-   * MATH9 PURE ENGINE (core + solvers + geometry + index)
+   * MATH9 PURE ENGINE (core + solvers + geometry + questions + index)
    * ========================================================================= */
   var Math9 = (function () {
-    var EPS = 1e-9;
     var LIMIT_INT = BigInt("1000000000000");
     var MAX_DIGITS = 600;
 
@@ -62,7 +61,6 @@
     Rat.prototype.toNumber = function () { return Number(this.n) / Number(this.d); };
 
     function extractPower(n, k) {
-      var kb = BigInt(k);
       if (n > LIMIT_INT) {
         var lo = 0n, hi = n;
         while (lo < hi) {
@@ -1431,6 +1429,113 @@
       }
     };
 
+    /* ─────────────── Câu hỏi hệ phương trình Đúng/Sai (questions.ts) ─────────────── */
+    var VIOLATIONS = {
+      VAR_IN_DENOMINATOR: "có ẩn ở mẫu",
+      VAR_IN_ROOT: "có ẩn trong dấu căn",
+      VAR_IN_ABS: "có ẩn trong dấu giá trị tuyệt đối",
+      VAR_IN_FUNCTION: "có ẩn trong hàm lượng giác"
+    };
+
+    function checkEquation(equation) {
+      function make(status, reason) { return { equation: equation, status: status, reason: reason }; }
+      try {
+        var normEq = normalize(equation);
+        var sides = normEq.split("=");
+        if (sides.length !== 2 || /[<>]/.test(normEq) || !sides[0] || !sides[1]) {
+          return make("unknown", "không phải đúng một đẳng thức (có thể quét thiếu hoặc dính dòng)");
+        }
+        var names = sides.reduce(function (acc, s) {
+          return acc.concat(Array.from(varsOf(parseExpr(s))));
+        }, []);
+        if (names.some(function (v) { return v !== "x" && v !== "y"; })) {
+          return make("unknown", "có chữ khác x, y (tham số hoặc ẩn khác)");
+        }
+        var p = equationPoly(equation);
+        var issue = linearIssue(p);
+        if (!issue) {
+          var l = linear(equation);
+          return make("linear", "có dạng ax + by = c với a = " + l.a + ", b = " + l.b + ", c = " + l.c + " (a, b không đồng thời bằng 0)");
+        }
+        if (issue === "DEGENERATE") return make("not_linear", "sau khi rút gọn, a và b đồng thời bằng 0");
+        var reduced = "sau khi rút gọn còn " + showPoly(p) + " = 0";
+        if (issue === "PRODUCT") return make("not_linear", "có tích hai ẩn (" + reduced + ")");
+        if (issue === "DEGREE") return make("not_linear", "có bậc " + p.degree(["x", "y"]) + ", lớn hơn 1 (" + reduced + ")");
+        return make("unknown", issue);
+      } catch (e) {
+        var why = e instanceof Fail ? VIOLATIONS[e.code] : undefined;
+        return why ? make("not_linear", why) : make("unknown", e instanceof Fail ? e.message : "không phân tích được");
+      }
+    }
+
+    var SYS_OPTION = /^(?:[A-D][.):]\s*|[○◯●□☐]\s*)?(đúng|sai)\.?$/i;
+    var SYS_NOISE = /^(?:\*|bắt buộc|\(?\d+([.,]\d+)?\s*điểm\)?)$/i;
+    var SYS_SEP = /\r?\n|\\n|\\\\|;|\u2028|\u2029|⏎|↵|¶/;
+    var SYS_STEM = new RegExp(
+      "^(?:câu(?: hỏi)? ?\\d+ ?[.:)]? ?)?hệ (?:phương trình|pt) (?:sau(?: đây)?|dưới đây) " +
+      "có (?:phải )?là (?:một )?hệ (?:gồm )?(?:hai|2) (?:phương trình|pt) bậc nhất (?:hai|2) ẩn " +
+      "(?:hay )?không(?: ?[?:.])*$"
+    );
+
+    function parseSystemQuestion(raw) {
+      if (typeof raw !== "string" || raw.length > 2000) return null;
+      var text = raw.normalize("NFC").replace(/？/g, "?").replace(/\u00a0/g, " ");
+      function clean(s) { return s.replace(/bắt buộc/gi, " ").replace(/\s+/g, " ").trim(); }
+
+      var blocks = Array.from(text.matchAll(/⟦([\s\S]*?)⟧/g));
+      if (blocks.length > 1) return null;
+      var stemLines, eqLines, rest;
+      function lines(s) {
+        return s.split(/\r?\n/).map(clean).filter(function (l) { return l && !SYS_NOISE.test(l); });
+      }
+      if (blocks.length === 1) {
+        var m = blocks[0];
+        stemLines = lines(text.slice(0, m.index));
+        eqLines = m[1].split(SYS_SEP);
+        rest = lines(text.slice(m.index + m[0].length));
+      } else {
+        var allLines = lines(text);
+        var first = allLines.findIndex(function (l) { return l.indexOf("=") !== -1; });
+        var opt = allLines.findIndex(function (l) { return SYS_OPTION.test(l); });
+        if (first < 0 || opt < first) return null;
+        stemLines = allLines.slice(0, first);
+        eqLines = allLines.slice(first, opt).reduce(function (acc, l) { return acc.concat(l.split(SYS_SEP)); }, []);
+        rest = allLines.slice(opt);
+      }
+
+      var stem = stemLines.join(" ");
+      if (!SYS_STEM.test(stem.toLowerCase())) return null;
+
+      var equations = eqLines.map(function (e) {
+        return clean(e).replace(/^\{\s*/, "").replace(/[,.}]+$/, "").trim();
+      }).filter(Boolean);
+      if (equations.length !== 2) return null;
+
+      var options = {};
+      for (var i = 0; i < rest.length; i++) {
+        var mOpt = SYS_OPTION.exec(rest[i]);
+        if (!mOpt) return null;
+        var key = mOpt[1].toLowerCase() === "đúng" ? "Đúng" : "Sai";
+        if (options[key] !== undefined) return null;
+        options[key] = rest[i];
+      }
+      if (!options["Đúng"] || !options["Sai"]) return null;
+      return { stem: stem, equations: equations, options: options };
+    }
+
+    function answerSystemQuestion(raw) {
+      var q = parseSystemQuestion(raw);
+      if (!q) return null;
+      var checks = q.equations.map(checkEquation);
+      var choice = checks.some(function (c) { return c.status === "not_linear"; }) ? "Sai"
+        : checks.every(function (c) { return c.status === "linear"; }) ? "Đúng" : null;
+      if (!choice) return null;
+      var label = { linear: "ĐẠT", not_linear: "KHÔNG ĐẠT", unknown: "CHƯA XÁC ĐỊNH" };
+      return solution({ choice: choice, optionText: q.options[choice], checks: checks }, choice,
+        checks.map(function (c, i) { return "(" + (i + 1) + ") " + c.equation + ": " + label[c.status] + ", vì " + c.reason + "."; }),
+        "Kiểm tra từng phương trình có dạng ax + by = c (a, b không đồng thời bằng 0). Chỉ cần một phương trình không đạt thì hệ không phải hệ hai phương trình bậc nhất hai ẩn.");
+    }
+
     function safe(fn) {
       return function () {
         try { return fn.apply(null, arguments); } catch (_) { return null; }
@@ -1471,6 +1576,9 @@
       analyzeEquation: analyzeEquation,
       simplifyPolynomial: safe(function (expr) { return showPoly(toPoly(parseExpr(expr))); }),
       matchChoice: matchChoice,
+      checkEquation: checkEquation,
+      parseSystemQuestion: parseSystemQuestion,
+      answerSystemQuestion: answerSystemQuestion,
       solveSystem: safe(solveSystem),
       discussSystem: safe(discussSystem),
       findUnknown: safe(findUnknown),
@@ -1599,6 +1707,22 @@
 
   function solveByAlgorithm(s) {
     if (!s || !s.questionText || s.unreadable || s.multiSelect) return null;
+
+    // 0. Câu hỏi Đúng/Sai kiểm tra hệ hai phương trình bậc nhất hai ẩn
+    var choiceTail = (s.choices || []).map(function (c) { return c.text; }).join("\n");
+    var fullRaw = s.questionText + (choiceTail ? "\n" + choiceTail : "");
+    var sysQ = Math9.answerSystemQuestion(fullRaw) || Math9.answerSystemQuestion(s.questionText);
+    if (sysQ && s.choices && s.choices.length) {
+      var wantLabel = sysQ.answer.choice.toLowerCase();
+      var hitSysChoice = only(s.choices.filter(function (c) {
+        var ct = stripMarks(c.text).replace(/^(?:[A-D][.):]\s*|[○◯●□☐]\s*)/i, "").replace(/\.$/, "").trim().toLowerCase();
+        return ct === wantLabel;
+      }));
+      if (hitSysChoice) {
+        return choiceResult(hitSysChoice, sysQ.guide, sysQ.text + "\n" + sysQ.steps.join("\n"));
+      }
+    }
+
     var q = stripMarks(s.questionText).toLowerCase().replace(/\s+/g, " ");
     var hintLinear = "Đưa từng phương trình về dạng ax + by = c (a, b không đồng thời bằng 0); kiểm tra bậc, tích xy, ẩn ở mẫu/căn/trị tuyệt đối.";
 
@@ -2120,7 +2244,7 @@
     if (!cfg.apiKey || !cfg.baseUrl) return Promise.reject(new Error("Chưa nhập API Key hoặc Base URL"));
     var base = cfg.baseUrl.replace(/\/+$/, "");
     var isClaude = cfg.provider === "claude" || /anthropic\.com\/v1\/messages$/i.test(base);
-    var url = isClaude ? base : (/\/chat\/completions$/.test(base) ? base : base + "/chat\/completions");
+    var url = isClaude ? base : (/\/chat\/completions$/.test(base) ? base : base + "/chat/completions");
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, 25000);
     var prompt = [
