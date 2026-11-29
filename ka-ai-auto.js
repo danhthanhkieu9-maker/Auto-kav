@@ -91,16 +91,18 @@
 
     const choices = rawChoices
       .filter((el) => !rawChoices.some((other) => other !== el && el.contains(other)))
-      .map((el, idx) => {
+      .map((el) => {
         const r = el.getBoundingClientRect();
         return {
-          index: idx,
           el,
           text: extractText(el),
           x: Math.round(r.left + r.width / 2),
-          y: Math.round(r.top + r.height / 2)
+          y: Math.round(r.top + r.height / 2),
+          top: r.top
         };
-      });
+      })
+      .sort((a, b) => a.top - b.top)
+      .map((item, idx) => ({ ...item, index: idx }));
 
     const inputs = Array.from(
       root.querySelectorAll(
@@ -121,13 +123,15 @@
     return { questionText, choices, inputs };
   }
 
-  function clickElementAtCenter(el) {
-    el.scrollIntoView({ behavior: "instant", block: "center" });
-    const r = el.getBoundingClientRect();
-    const x = Math.round(r.left + r.width / 2);
-    const y = Math.round(r.top + r.height / 2);
-    const target = document.elementFromPoint(x, y) || el;
-    const opts = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y };
+  function clickAtCoord(el, x, y) {
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "instant", block: "center" });
+    }
+    const r = el ? el.getBoundingClientRect() : null;
+    const cx = r ? Math.round(r.left + r.width / 2) : x;
+    const cy = r ? Math.round(r.top + r.height / 2) : y;
+    const target = document.elementFromPoint(cx, cy) || el;
+    const opts = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
     if (window.PointerEvent) {
       target.dispatchEvent(new PointerEvent("pointerdown", opts));
       target.dispatchEvent(new PointerEvent("pointerup", opts));
@@ -136,8 +140,8 @@
     target.dispatchEvent(new MouseEvent("mouseup", opts));
     target.dispatchEvent(new MouseEvent("click", opts));
     if (typeof target.click === "function") target.click();
-    if (typeof el.click === "function" && el !== target) el.click();
-    return { x, y };
+    if (el && typeof el.click === "function" && el !== target) el.click();
+    return { x: cx, y: cy };
   }
 
   function setInputValue(el, value) {
@@ -190,32 +194,40 @@
       return;
     }
     startBtn.disabled = true;
-    statusBox.textContent = "Đang quét màn hình...";
+    statusBox.textContent = "Bước 1: Đang quét màn hình...";
     try {
       const s1 = scanScreen();
       if (!s1.questionText) throw new Error("Không đọc được câu hỏi.");
       statusBox.textContent = `Thấy ${s1.choices.length} lựa chọn, ${s1.inputs.length} ô nhập. Đang hỏi AI...`;
       const ans = await askAI(apiKey, s1);
+      statusBox.textContent = "Bước 2: Đang quét lại lấy tọa độ...";
       const s2 = scanScreen();
 
       if (ans.type === "choice") {
         const idx = Number(ans.index);
-        const target =
-          s2.choices[idx] ||
+        const targetChoice =
+          (Number.isInteger(idx) && idx >= 0 && s2.choices[idx]) ||
           s2.choices.find(
             (c) => ans.answer && c.text.toLowerCase().includes(String(ans.answer).toLowerCase())
-          );
-        if (!target) throw new Error("Không tìm thấy đáp án sau khi quét lại.");
-        const pt = clickElementAtCenter(target.el);
-        statusBox.textContent = `Đã bấm (${pt.x}, ${pt.y}): ${target.text.slice(0, 70)}`;
+          ) ||
+          s2.choices[0];
+
+        if (!targetChoice) {
+          throw new Error("Không có phần tử lựa chọn nào trên màn hình.");
+        }
+
+        const pt = clickAtCoord(targetChoice.el, targetChoice.x, targetChoice.y);
+        statusBox.textContent = `Đã bấm [${targetChoice.index}] tại (${pt.x}, ${pt.y}).`;
       } else if (ans.type === "input") {
         const vals = Array.isArray(ans.values) ? ans.values : [];
-        if (!s2.inputs.length || !vals.length) throw new Error("Không tìm thấy ô nhập hoặc đáp án.");
+        if (!s2.inputs.length || !vals.length) {
+          throw new Error("Không tìm thấy ô nhập hoặc đáp án.");
+        }
         let pt = { x: 0, y: 0 };
         vals.forEach((v, i) => {
           const inp = s2.inputs[i];
           if (!inp) return;
-          pt = clickElementAtCenter(inp.el);
+          pt = clickAtCoord(inp.el, inp.x, inp.y);
           setInputValue(inp.el, v);
         });
         try { navigator.clipboard.writeText(String(vals[0])); } catch (_) {}
@@ -230,5 +242,5 @@
     }
   };
 
-  window.__kaAiTool = { panel, scanScreen };
+  window.__kaAiTool = { panel, scanScreen, clickAtCoord, setInputValue };
 })();
