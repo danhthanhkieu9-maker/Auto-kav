@@ -26,12 +26,12 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI SCAN V2</span>
+      <span>KA AI SCAN V3</span>
       <button id="ka-ai-hide" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <input id="ka-ai-key" type="password" placeholder="Dán Gemini API Key..." value="${apiKey}" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-ai-start" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-ai-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:46px;max-height:130px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Đã mở tool. Nhập API Key rồi bấm Bắt đầu.</div>
+    <div id="ka-ai-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:46px;max-height:130px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Đã mở V3. Bấm Bắt đầu.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -62,8 +62,8 @@
     const rect = el.getBoundingClientRect();
     const st = getComputedStyle(el);
     return (
-      rect.width > 4 &&
-      rect.height > 4 &&
+      rect.width >= 24 &&
+      rect.height >= 20 &&
       st.display !== "none" &&
       st.visibility !== "hidden" &&
       parseFloat(st.opacity) > 0 &&
@@ -71,26 +71,57 @@
     );
   }
 
+  function isClickableLike(el) {
+    const tag = el.tagName;
+    const role = el.getAttribute("role");
+    const st = getComputedStyle(el);
+    return (
+      tag === "BUTTON" ||
+      role === "radio" ||
+      role === "checkbox" ||
+      role === "button" ||
+      role === "option" ||
+      el.hasAttribute("tabindex") ||
+      st.cursor === "pointer"
+    );
+  }
+
   function scanScreen() {
     const root = document.querySelector("main") || document.body;
     const questionText = extractText(root).slice(0, 2500);
 
-    const rawChoices = Array.from(
+    // 1. Ưu tiên các phần tử có role/button/li chuẩn
+    let candidates = Array.from(
       root.querySelectorAll(
-        'button[role="radio"], button[role="checkbox"], [role="radio"], [role="checkbox"], li'
+        'button[role="radio"], button[role="checkbox"], [role="radio"], [role="checkbox"], [role="button"], [role="option"], button, li'
       )
     ).filter((el) => {
       if (!isVisible(el)) return false;
-      const hasChoice =
-        el.matches('[role="radio"], [role="checkbox"], button[role="radio"], button[role="checkbox"]') ||
-        Boolean(el.querySelector('[role="radio"], [role="checkbox"], button[role="radio"], button[role="checkbox"]'));
-      if (!hasChoice) return false;
       const t = extractText(el);
-      return t.length > 0 && t.length < 300;
+      if (!t || t.length > 260) return false;
+      // Bỏ qua các nút điều hướng chung dưới đáy/đầu trang nếu không phải lựa chọn
+      if (/^(bỏ qua|kiểm tra kết quả|tiếp theo|ẩn)$/i.test(t)) return false;
+      return true;
     });
 
-    const choices = rawChoices
-      .filter((el) => !rawChoices.some((other) => other !== el && el.contains(other)))
+    // 2. Nếu không có, quét các khối hàng chứa biểu thức toán/chữ nằm trong vùng câu hỏi
+    if (candidates.length === 0) {
+      candidates = Array.from(root.querySelectorAll("div, label, span")).filter((el) => {
+        if (!isVisible(el)) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 120 || r.height < 28 || r.height > 180) return false;
+        const t = extractText(el);
+        if (!t || t.length > 200) return false;
+        const hasChildRow = Array.from(el.children).some((ch) => {
+          const cr = ch.getBoundingClientRect();
+          return cr.height >= 28 && cr.height < r.height - 4;
+        });
+        return !hasChildRow && (isClickableLike(el) || isClickableLike(el.parentElement));
+      });
+    }
+
+    const choices = candidates
+      .filter((el) => !candidates.some((other) => other !== el && el.contains(other)))
       .map((el) => {
         const r = el.getBoundingClientRect();
         return {
@@ -198,6 +229,9 @@
     try {
       const s1 = scanScreen();
       if (!s1.questionText) throw new Error("Không đọc được câu hỏi.");
+      if (!s1.choices.length && !s1.inputs.length) {
+        throw new Error("Không tìm thấy lựa chọn hoặc ô nhập trên màn hình.");
+      }
       statusBox.textContent = `Thấy ${s1.choices.length} lựa chọn, ${s1.inputs.length} ô nhập. Đang hỏi AI...`;
       const ans = await askAI(apiKey, s1);
       statusBox.textContent = "Bước 2: Đang quét lại lấy tọa độ...";
@@ -213,7 +247,7 @@
           s2.choices[0];
 
         if (!targetChoice) {
-          throw new Error("Không có phần tử lựa chọn nào trên màn hình.");
+          throw new Error("Không tìm thấy tọa độ lựa chọn khi quét lại.");
         }
 
         const pt = clickAtCoord(targetChoice.el, targetChoice.x, targetChoice.y);
