@@ -22,7 +22,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.8.1 HYBRID</span>
+      <span>KA AI V6.8.2 FIX</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +35,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:180px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.1.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:180px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.2.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -93,20 +93,29 @@
     panel.style.display = "none";
   });
 
-  async function fetchTimeout(url, opts = {}, ms = 7500) {
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const id = setTimeout(() => { if (ctrl) ctrl.abort(); }, ms);
-    const reqOpts = ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts;
-    try {
-      const p = window.fetch.call(window, url, reqOpts);
-      const t = new Promise((_, rej) => setTimeout(() => rej(new Error("Timeout")), ms));
-      return await Promise.race([p, t]);
-    } catch (e) {
-      if (e && e.name === "AbortError") throw new Error("Timeout");
-      throw e;
-    } finally {
-      clearTimeout(id);
-    }
+  function postJsonXhr(url, headers, bodyObj, ms = 9000) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url, true);
+      xhr.timeout = ms;
+      Object.keys(headers || {}).forEach((k) => {
+        try { xhr.setRequestHeader(k, headers[k]); } catch (_) {}
+      });
+      xhr.onload = function () {
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, text: xhr.responseText || "" });
+      };
+      xhr.onerror = function () {
+        reject(new Error("Lỗi kết nối mạng"));
+      };
+      xhr.ontimeout = function () {
+        reject(new Error("Timeout"));
+      };
+      try {
+        xhr.send(JSON.stringify(bodyObj));
+      } catch (e) {
+        reject(e);
+      }
+    });
   }
 
   function cleanText(el) {
@@ -263,14 +272,14 @@
       .replace(/,/g, ".");
     const m = norm.match(/([+-]?\d*(?:\.\d+)?)x([+-]\d*(?:\.\d+)?)y=([+-]?\d+(?:\.\d+)?)/i);
     if (!m) return null;
-    const parseCoeff = (s, signFallback) => {
+    const parseCoeff = (s) => {
       if (!s || s === "+") return 1;
       if (s === "-") return -1;
       const n = Number(s);
-      return Number.isFinite(n) ? n : signFallback;
+      return Number.isFinite(n) ? n : NaN;
     };
-    const a = parseCoeff(m[1], NaN);
-    const b = parseCoeff(m[2], NaN);
+    const a = parseCoeff(m[1]);
+    const b = parseCoeff(m[2]);
     const c = Number(m[3]);
     if (![a, b, c].every(Number.isFinite)) return null;
     return { a, b, c };
@@ -290,8 +299,7 @@
         const cleaned = ch.text.replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
         const eqs = [];
         for (let i = 0; i < cleaned.length; i++) {
-          const sub = cleaned.slice(i);
-          const matchEq = sub.match(/^([+-]?\d*(?:\.\d+)?x[+-]\d*(?:\.\d+)?y=[+-]?\d+(?:\.\d+)?)/i);
+          const matchEq = cleaned.slice(i).match(/^([+-]?\d*(?:\.\d+)?x[+-]\d*(?:\.\d+)?y=[+-]?\d+(?:\.\d+)?)/i);
           if (matchEq) {
             eqs.push(matchEq[1]);
             i += matchEq[1].length - 1;
@@ -301,7 +309,7 @@
           return {
             type: "choice",
             choice: ch,
-            reason: `[Thuật toán] Cả hai phương trình ${eqs[0]} và ${eqs[1]} đều hợp lệ dạng bậc nhất hai ẩn.`
+            reason: `[Thuật toán] ${eqs[0]} và ${eqs[1]} đều hợp lệ.`
           };
         }
       }
@@ -321,20 +329,12 @@
         if (xVal !== null && yVal === null && Math.abs(b) > 1e-9) {
           const yAns = (c - a * xVal) / b;
           const fmt = Number.isInteger(yAns) ? String(yAns) : String(Math.round(yAns * 1000) / 1000);
-          return {
-            type: "input",
-            values: [fmt],
-            reason: `[Thuật toán] Thay x = ${xVal} vào phương trình được y = ${fmt}.`
-          };
+          return { type: "input", values: [fmt], reason: `[Thuật toán] Thay x = ${xVal} được y = ${fmt}.` };
         }
         if (yVal !== null && xVal === null && Math.abs(a) > 1e-9) {
           const xAns = (c - b * yVal) / a;
           const fmt = Number.isInteger(xAns) ? String(xAns) : String(Math.round(xAns * 1000) / 1000);
-          return {
-            type: "input",
-            values: [fmt],
-            reason: `[Thuật toán] Thay y = ${yVal} vào phương trình được x = ${fmt}.`
-          };
+          return { type: "input", values: [fmt], reason: `[Thuật toán] Thay y = ${yVal} được x = ${fmt}.` };
         }
       }
     }
@@ -348,16 +348,14 @@
       for (let x = -10; x <= 10 && pts.length < 2; x++) {
         if (Math.abs(b) > 1e-9) {
           const y = (c - a * x) / b;
-          if (Number.isInteger(y) && y >= -10 && y <= 10) {
-            pts.push({ x, y });
-          }
+          if (Number.isInteger(y) && y >= -10 && y <= 10) pts.push({ x, y });
         }
       }
       if (pts.length >= 2) {
         return {
           type: "graph",
           points: pts,
-          reason: `[Thuật toán] 2 điểm nguyên thỏa mãn: (${pts[0].x}; ${pts[0].y}) và (${pts[1].x}; ${pts[1].y}).`
+          reason: `[Thuật toán] (${pts[0].x}; ${pts[0].y}) và (${pts[1].x}; ${pts[1].y}).`
         };
       }
     }
@@ -366,7 +364,7 @@
   }
 
   function pickChoice(choices, ans) {
-    if (!choices || !choices.length) return null;
+    if (!choices || !choices.length || !ans) return null;
     const rawAns = String(ans.answer || "").trim();
     const letterMatch =
       rawAns.match(/^[A-E]\b/i) ||
@@ -378,9 +376,7 @@
       const byLetter = choices.find((c) => new RegExp("^" + ch + "\\b", "i").test(c.text.trim()));
       if (byLetter) return byLetter;
       const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
-      if (letterMap[ch] !== undefined && choices[letterMap[ch]]) {
-        return choices[letterMap[ch]];
-      }
+      if (letterMap[ch] !== undefined && choices[letterMap[ch]]) return choices[letterMap[ch]];
     }
 
     if (rawAns) {
@@ -390,9 +386,7 @@
     }
 
     const idx = Number(ans.index);
-    if (Number.isInteger(idx) && idx >= 0 && idx < choices.length) {
-      return choices[idx];
-    }
+    if (Number.isInteger(idx) && idx >= 0 && idx < choices.length) return choices[idx];
     return null;
   }
 
@@ -402,14 +396,11 @@
 
     if (c.provider === "gemini") {
       const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(c.apiKey)}`;
-      const res = await fetchTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      const res = await postJsonXhr(url, { "Content-Type": "application/json" }, {
+        contents: [{ parts: [{ text: prompt }] }]
       });
-      const txt = await res.text();
       if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
-      const data = JSON.parse(txt);
+      const data = JSON.parse(res.text);
       return { raw: data?.candidates?.[0]?.content?.parts?.[0]?.text || "", label: `gemini:${model}` };
     }
 
@@ -417,21 +408,21 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.8.1";
+      headers["X-Title"] = "KA AI V6.8.2";
     }
-    const res = await fetchTimeout(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] })
+    const res = await postJsonXhr(endpoint, headers, {
+      model,
+      temperature: 0,
+      messages: [{ role: "user", content: prompt }]
     });
-    const txt = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
     let data;
-    try { data = JSON.parse(txt); } catch (_) { throw new Error("Phản hồi không phải JSON"); }
+    try { data = JSON.parse(res.text); } catch (_) { throw new Error("Phản hồi không phải JSON"); }
     return { raw: data?.choices?.[0]?.message?.content || "", label: `${c.provider}:${model}` };
   }
 
   function applyResult(resObj, s2, labelText) {
+    if (!resObj) throw new Error("Không có kết quả");
     if (resObj.type === "graph") {
       const pts = Array.isArray(resObj.points) ? resObj.points : [];
       const ptStr = pts.map((p) => `(${p.x}; ${p.y})`).join(" và ");
@@ -455,9 +446,7 @@
 
     if (resObj.type === "choice") {
       const pick = resObj.choice || pickChoice(s2.choices, resObj);
-      if (!pick) {
-        throw new Error(`Không khớp đáp án (index=${resObj.index}, answer=${resObj.answer || ""})`);
-      }
+      if (!pick) throw new Error("Không khớp đáp án");
       const pt = clickEl(pick.el, pick.x, pick.y);
       setStatus(`Đã chọn [${pick.index}] ${pick.text.slice(0, 40)} (${pt.x}, ${pt.y}) [${labelText}]\n${resObj.reason || ""}`);
       return;
@@ -503,20 +492,11 @@
       ].join("\n\n");
 
       setStatus(`Đang gọi ${cfg.provider} (${cfg.model})...`);
-      try {
-        const { raw, label } = await callApi(cfg, prompt);
-        const match = String(raw).match(/\{[\s\S]*\}/);
-        if (!match) throw new Error("AI không trả về JSON");
-        const ans = JSON.parse(match[0]);
-        applyResult(ans, scan(), label);
-      } catch (aiErr) {
-        const retryAlgo = solveByAlgorithm(scan());
-        if (retryAlgo) {
-          applyResult(retryAlgo, scan(), "fallback-algorithm");
-        } else {
-          throw aiErr;
-        }
-      }
+      const { raw, label } = await callApi(cfg, prompt);
+      const match = String(raw).match(/\{[\s\S]*\}/);
+      if (!match) throw new Error("AI không trả về JSON");
+      const ans = JSON.parse(match[0]);
+      applyResult(ans, scan(), label);
     } catch (e) {
       setStatus("Lỗi: " + (e && e.message ? e.message : String(e)));
     } finally {
