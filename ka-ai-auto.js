@@ -4,7 +4,7 @@
 
   var STORAGE_KEY = "KA_AI_CONFIG_V1";
   var DEFAULT_CFG = {
-    provider: "openrouter",
+    provider: "algorithm",
     apiKey: "",
     baseUrl: "https://openrouter.ai/api/v1",
     model: "openrouter/free"
@@ -37,24 +37,28 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V6.8.8</span>" +
+      "<span>KA AI V6.9 ALGO</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
+      '<option value="algorithm">Thuật toán (Không dùng AI)</option>' +
       '<option value="openrouter">OpenRouter</option>' +
       '<option value="groq">Groq (OpenAI API)</option>' +
       '<option value="gemini">Gemini</option>' +
       '<option value="openai">OpenAI / Custom</option>' +
     "</select>" +
-    '<input id="ka-v6-base" type="text" placeholder="Base URL" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;margin-bottom:5px;font-size:11px;" />' +
-    '<input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />' +
-    '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
+    '<div id="ka-v6-ai-fields">' +
+      '<input id="ka-v6-base" type="text" placeholder="Base URL" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;margin-bottom:5px;font-size:11px;" />' +
+      '<input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />' +
+      '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
+    "</div>" +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.8.</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.9 (Chế độ Thuật toán).</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
   var elProvider = document.getElementById("ka-v6-provider");
+  var elAiFields = document.getElementById("ka-v6-ai-fields");
   var elBase = document.getElementById("ka-v6-base");
   var elModel = document.getElementById("ka-v6-model");
   var elKey = document.getElementById("ka-v6-key");
@@ -94,17 +98,24 @@
     try { return window.getComputedStyle(el); } catch (_) { return { display: "block", visibility: "visible", opacity: "1" }; }
   }
 
-  elProvider.value = PRESETS[cfg.provider] ? cfg.provider : "openrouter";
+  function syncModeUI() {
+    var isAlgoOnly = elProvider.value === "algorithm";
+    if (elAiFields) elAiFields.style.display = isAlgoOnly ? "none" : "block";
+  }
+
+  var validModes = ["algorithm", "openrouter", "groq", "gemini", "openai"];
+  elProvider.value = validModes.indexOf(cfg.provider) !== -1 ? cfg.provider : "algorithm";
   elBase.value = safeStr(cfg.baseUrl).replace(/[\[\]()]/g, "");
   elModel.value = safeStr(cfg.model);
   elKey.value = safeStr(cfg.apiKey);
+  syncModeUI();
 
   function setStatus(msg) {
     if (elStatus) elStatus.textContent = safeStr(msg);
   }
 
   function saveCfg() {
-    cfg.provider = safeStr(elProvider.value) || "openrouter";
+    cfg.provider = safeStr(elProvider.value) || "algorithm";
     cfg.baseUrl = safeStr(elBase.value).trim().replace(/[\[\]()]/g, "");
     cfg.model = safeStr(elModel.value).trim();
     cfg.apiKey = safeStr(elKey.value).trim();
@@ -115,12 +126,18 @@
   }
 
   elProvider.addEventListener("change", function () {
+    syncModeUI();
     var p = PRESETS[elProvider.value];
     if (p) {
       elBase.value = p.baseUrl;
       if (!safeStr(elModel.value).trim()) elModel.value = p.model;
     }
     saveCfg();
+    setStatus(
+      elProvider.value === "algorithm"
+        ? "Đã bật chế độ Thuật toán (Không dùng AI)."
+        : "Đã chuyển sang AI: " + elProvider.value + "."
+    );
   });
 
   [elBase, elModel, elKey].forEach(function (inp) {
@@ -260,9 +277,9 @@
     for (var q = 0; q < visible.length; q++) {
       var qEl = visible[q];
       var qr = rectOf(qEl);
-      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 180) {
+      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 220) {
         var qt = cleanText(qEl);
-        if (qt && qt.length < 320 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
+        if (qt && qt.length < 360 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
           qParts.push(qt);
         }
       }
@@ -365,7 +382,6 @@
   function evalSimpleLinearExpr(expr) {
     var s = safeStr(expr).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
     if (!s) return null;
-    // Bắt cả số mũ bị KaTeX bẹp thành x2, x3, y2, y3 hoặc x^2, xy
     if (/\/x|\/y|√|sqrt|\^|[xy]\d+|xy|yx/i.test(s)) return null;
 
     s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
@@ -438,10 +454,9 @@
   function solveByAlgorithm(s) {
     if (!s || !s.questionText) return null;
 
-    // 1. Dạng Đúng / Sai: "Hệ phương trình sau có phải là hệ hai phương trình bậc nhất hai ẩn không?"
     if (/có phải là hệ hai phương trình bậc nhất hai ẩn không/i.test(s.questionText) && s.choices.length >= 2) {
-      var choiceTrue = s.choices.find(function (c) { return /\bđúng\b/i.test(safeStr(c.text)); });
-      var choiceFalse = s.choices.find(function (c) { return /\bsai\b/i.test(safeStr(c.text)); });
+      var choiceTrue = s.choices.find(function (c) { return /đúng/i.test(safeStr(c.text)); });
+      var choiceFalse = s.choices.find(function (c) { return /sai/i.test(safeStr(c.text)); });
       if (choiceTrue && choiceFalse) {
         var sysEqs = extractEquationsFromText(s.questionText);
         if (sysEqs.length >= 2) {
@@ -450,14 +465,13 @@
             type: "choice",
             choice: allValid ? choiceTrue : choiceFalse,
             reason: allValid
-              ? "[Thuật toán] Cả hai phương trình (" + sysEqs[0] + "; " + sysEqs[1] + ") đều bậc nhất hai ẩn -> Đúng."
-              : "[Thuật toán] Hệ chứa phương trình không phải bậc nhất hai ẩn (" + sysEqs.join("; ") + ") -> Sai."
+              ? "[Thuật toán] Cả hai phương trình hợp lệ bậc nhất hai ẩn -> Đúng."
+              : "[Thuật toán] Có phương trình bậc cao/không bậc nhất hai ẩn -> Sai."
           };
         }
       }
     }
 
-    // 2. Dạng trắc nghiệm 4 lựa chọn A/B/C/D: "Hệ nào sau đây là hệ hai phương trình bậc nhất hai ẩn?"
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
       for (var idx = 0; idx < s.choices.length; idx++) {
         var ch = s.choices[idx];
@@ -472,7 +486,6 @@
       }
     }
 
-    // 3. Dạng tự luận điền x hoặc y còn thiếu trong cặp nghiệm (x; y)
     var normQ = safeStr(s.questionText).replace(/−/g, "-");
     var eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     var pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
@@ -499,7 +512,6 @@
       }
     }
 
-    // 4. Dạng đồ thị ax + by = c: tính 2 điểm nguyên
     if (s.isGraph && eqMatch) {
       var ga = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
       var gbStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
@@ -588,10 +600,26 @@
       setStatus("Đang quét câu hỏi...");
       s1 = scan();
 
-      var directAlgo = null;
-      try { directAlgo = solveByAlgorithm(s1); } catch (_) { directAlgo = null; }
-      if (directAlgo) {
-        applyResult(directAlgo, s1, "algorithm");
+      var algoRes = null;
+      try { algoRes = solveByAlgorithm(s1); } catch (_) { algoRes = null; }
+
+      // Chế độ Thuật toán (Không dùng AI): chạy thuật toán 100%, không gọi API
+      if (cfg.provider === "algorithm") {
+        if (algoRes) {
+          applyResult(algoRes, s1, "algorithm-only");
+        } else {
+          setStatus(
+            "Chế độ Thuật toán chưa hỗ trợ dạng câu này.\n" +
+            "Đề quét được: " + safeStr(s1.questionText).slice(0, 120)
+          );
+        }
+        busy = false;
+        elStart.disabled = false;
+        return;
+      }
+
+      if (algoRes) {
+        applyResult(algoRes, s1, "algorithm");
         busy = false;
         elStart.disabled = false;
         return;
@@ -615,7 +643,7 @@
       var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
       if (cfg.provider === "openrouter") {
         headers["HTTP-Referer"] = "https://khanacademy.org";
-        headers["X-Title"] = "KA AI V6.8.8";
+        headers["X-Title"] = "KA AI V6.9";
       }
 
       postJsonXhr(endpoint, headers, JSON.stringify({
