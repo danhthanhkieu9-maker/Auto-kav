@@ -4,10 +4,10 @@
 
   const STORAGE_KEY = "KA_AI_CONFIG_V1";
   const DEFAULT_CFG = {
-    provider: "groq",
+    provider: "openrouter",
     apiKey: "",
-    baseUrl: "https://api.groq.com/openai/v1",
-    model: "llama-3.1-8b-instant"
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "openrouter/free"
   };
 
   let cfg = Object.assign({}, DEFAULT_CFG);
@@ -22,20 +22,20 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6 STABLE</span>
+      <span>KA AI V6.1 ACCURATE</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
+      <option value="openrouter">OpenRouter</option>
       <option value="groq">Groq (OpenAI API)</option>
       <option value="gemini">Gemini</option>
-      <option value="openrouter">OpenRouter</option>
       <option value="openai">OpenAI / Custom</option>
     </select>
     <input id="ka-v6-base" type="text" placeholder="Base URL" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:150px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:150px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.1.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -49,13 +49,13 @@
   const elHide = document.getElementById("ka-v6-hide");
 
   const PRESETS = {
-    groq: { baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant" },
-    gemini: { baseUrl: "https://generativelanguage.googleapis.com", model: "gemini-2.5-flash" },
     openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" },
+    groq: { baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
+    gemini: { baseUrl: "https://generativelanguage.googleapis.com", model: "gemini-2.5-flash" },
     openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" }
   };
 
-  elProvider.value = PRESETS[cfg.provider] ? cfg.provider : "groq";
+  elProvider.value = PRESETS[cfg.provider] ? cfg.provider : "openrouter";
   elBase.value = (cfg.baseUrl || "").replace(/[\[\]()]/g, "");
   elModel.value = cfg.model || "";
   elKey.value = cfg.apiKey || "";
@@ -93,7 +93,7 @@
     panel.style.display = "none";
   });
 
-  async function fetchTimeout(url, opts = {}, ms = 12000) {
+  async function fetchTimeout(url, opts = {}, ms = 15000) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const id = setTimeout(() => { if (ctrl) ctrl.abort(); }, ms);
     try {
@@ -209,7 +209,7 @@
 
   async function callApi(c, prompt) {
     const base = (c.baseUrl || "").replace(/\/+$/, "");
-    const model = c.model || (PRESETS[c.provider] && PRESETS[c.provider].model) || "llama-3.1-8b-instant";
+    const model = c.model || (PRESETS[c.provider] && PRESETS[c.provider].model) || "openrouter/free";
 
     if (c.provider === "gemini") {
       const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(c.apiKey)}`;
@@ -228,12 +228,12 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6";
+      headers["X-Title"] = "KA AI V6.1";
     }
     const res = await fetchTimeout(endpoint, {
       method: "POST",
       headers,
-      body: JSON.stringify({ model, temperature: 0.1, messages: [{ role: "user", content: prompt }] })
+      body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] })
     });
     const txt = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
@@ -259,9 +259,9 @@
       }
 
       const prompt = [
-        "Trả về DUY NHẤT 1 object JSON hợp lệ:",
-        'Trắc nghiệm: {"type":"choice","index":0,"answer":"..."}',
-        'Tự luận: {"type":"input","values":["..."]}',
+        "Giải chính xác từng bước ngắn gọn trong 'reason', sau đó trả về DUY NHẤT 1 object JSON hợp lệ:",
+        'Trắc nghiệm: {"type":"choice","reason":"...","index":0,"answer":"..."}',
+        'Tự luận: {"type":"input","reason":"...","values":["..."]}',
         `Số ô nhập: ${s1.inputs.length}`,
         `Lựa chọn:\n${s1.choices.map((x) => `[${x.index}] ${x.text}`).join("\n")}`,
         `Câu hỏi:\n${s1.questionText}`
@@ -282,7 +282,7 @@
           s2.choices[0];
         if (!pick) throw new Error("Không thấy lựa chọn để bấm");
         const pt = clickEl(pick.el, pick.x, pick.y);
-        setStatus(`Đã chọn [${pick.index}] (${pt.x}, ${pt.y}) [${label}]`);
+        setStatus(`Đã chọn [${pick.index}] (${pt.x}, ${pt.y}) [${label}]\nLý do: ${ans.reason || ""}`);
       } else if (ans.type === "input") {
         const vals = Array.isArray(ans.values) ? ans.values : [];
         if (!s2.inputs.length || !vals.length) throw new Error("Thiếu ô nhập hoặc giá trị");
@@ -292,7 +292,7 @@
           pt = clickEl(s2.inputs[i].el, s2.inputs[i].x, s2.inputs[i].y);
           fillEl(s2.inputs[i].el, v);
         });
-        setStatus(`Đã điền "${vals.join(", ")}" (${pt.x}, ${pt.y}) [${label}]`);
+        setStatus(`Đã điền "${vals.join(", ")}" (${pt.x}, ${pt.y}) [${label}]\nLý do: ${ans.reason || ""}`);
       } else {
         throw new Error("Định dạng đáp án không hỗ trợ");
       }
