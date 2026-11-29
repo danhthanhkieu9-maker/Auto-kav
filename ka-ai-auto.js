@@ -22,7 +22,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.8 HYBRID</span>
+      <span>KA AI V6.8.1 HYBRID</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +35,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:180px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:180px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.1.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -96,8 +96,9 @@
   async function fetchTimeout(url, opts = {}, ms = 7500) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const id = setTimeout(() => { if (ctrl) ctrl.abort(); }, ms);
+    const reqOpts = ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts;
     try {
-      const p = fetch(url, ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts);
+      const p = window.fetch.call(window, url, reqOpts);
       const t = new Promise((_, rej) => setTimeout(() => rej(new Error("Timeout")), ms));
       return await Promise.race([p, t]);
     } catch (e) {
@@ -229,7 +230,9 @@
     target.dispatchEvent(new MouseEvent("mousedown", ev));
     target.dispatchEvent(new MouseEvent("mouseup", ev));
     target.dispatchEvent(new MouseEvent("click", ev));
-    if (typeof target.click === "function") target.click();
+    if (typeof target.click === "function") {
+      try { target.click(); } catch (_) {}
+    }
     return { x: cx, y: cy, target };
   }
 
@@ -282,11 +285,9 @@
   }
 
   function solveByAlgorithm(s) {
-    // 1. Nhận diện hệ hai phương trình bậc nhất hai ẩn
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
       for (const ch of s.choices) {
         const cleaned = ch.text.replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
-        const parts = cleaned.split(/(?=[+-]?\d*(?:\.\d+)?x|[+-]?\d*(?:\.\d+)?y|0x)/i);
         const eqs = [];
         for (let i = 0; i < cleaned.length; i++) {
           const sub = cleaned.slice(i);
@@ -306,7 +307,6 @@
       }
     }
 
-    // 2. Tìm giá trị còn thiếu của nghiệm (x; y) khi có 1 ô nhập
     const eqMatch = s.questionText.replace(/−/g, "-").match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     const pairMatch = s.questionText.replace(/−/g, "-").match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
     if (s.inputs.length === 1 && eqMatch && pairMatch) {
@@ -339,7 +339,6 @@
       }
     }
 
-    // 3. Tìm 2 điểm nguyên đẹp cho bài vẽ đường thẳng ax + by = c
     if (s.isGraph && eqMatch) {
       const a = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
       const bStr = eqMatch[2].replace(/\s+/g, "");
@@ -418,7 +417,7 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.8";
+      headers["X-Title"] = "KA AI V6.8.1";
     }
     const res = await fetchTimeout(endpoint, {
       method: "POST",
@@ -478,7 +477,6 @@
       const s1 = scan();
       const algo = solveByAlgorithm(s1);
 
-      // Nếu thuật toán giải được ngay các dạng chuẩn thì chạy tức thì, không lo treo chờ AI
       if (algo) {
         applyResult(algo, s1, "algorithm");
         return;
