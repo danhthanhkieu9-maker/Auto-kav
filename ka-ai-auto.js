@@ -22,7 +22,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.8.2 FIX</span>
+      <span>KA AI V6.8.3 FALLBACK</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +35,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:180px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.2.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:190px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.3.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -294,6 +294,8 @@
   }
 
   function solveByAlgorithm(s) {
+    if (!s) return null;
+
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
       for (const ch of s.choices) {
         const cleaned = ch.text.replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
@@ -391,6 +393,9 @@
   }
 
   async function callApi(c, prompt) {
+    if (!c.apiKey) throw new Error("Chưa nhập API Key");
+    if (!c.baseUrl) throw new Error("Chưa nhập Base URL");
+
     const base = (c.baseUrl || "").replace(/\/+$/, "");
     const model = c.model || (PRESETS[c.provider] && PRESETS[c.provider].model) || "openrouter/free";
 
@@ -408,7 +413,7 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.8.2";
+      headers["X-Title"] = "KA AI V6.8.3";
     }
     const res = await postJsonXhr(endpoint, headers, {
       model,
@@ -455,6 +460,21 @@
     throw new Error("Định dạng đáp án không hỗ trợ");
   }
 
+  function runAlgorithmFallback(aiErrMsg) {
+    let algoRes = null;
+    try {
+      algoRes = solveByAlgorithm(scan());
+    } catch (_) {
+      algoRes = null;
+    }
+    if (algoRes) {
+      applyResult(algoRes, scan(), "fallback-algorithm");
+      return true;
+    }
+    setStatus(`Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: ${aiErrMsg}`);
+    return false;
+  }
+
   let busy = false;
   elStart.addEventListener("click", async () => {
     if (busy) return;
@@ -464,18 +484,6 @@
     try {
       setStatus("Đang quét câu hỏi...");
       const s1 = scan();
-      const algo = solveByAlgorithm(s1);
-
-      if (algo) {
-        applyResult(algo, s1, "algorithm");
-        return;
-      }
-
-      if (!cfg.apiKey) throw new Error("Chưa nhập API Key");
-      if (!cfg.baseUrl) throw new Error("Chưa nhập Base URL");
-      if (!s1.choices.length && !s1.inputs.length && !s1.isGraph) {
-        throw new Error("Không tìm thấy đáp án, ô nhập hoặc đồ thị trên màn hình");
-      }
 
       const modeHint = s1.isGraph
         ? 'Trả về JSON: {"type":"graph","reason":"...","points":[{"x":0,"y":6},{"x":4,"y":0}]}.'
@@ -498,7 +506,8 @@
       const ans = JSON.parse(match[0]);
       applyResult(ans, scan(), label);
     } catch (e) {
-      setStatus("Lỗi: " + (e && e.message ? e.message : String(e)));
+      const aiErrMsg = e && e.message ? e.message : String(e);
+      runAlgorithmFallback(aiErrMsg);
     } finally {
       busy = false;
       elStart.disabled = false;
