@@ -3,8 +3,21 @@
     try { window.__kaAiTool.panel.remove(); } catch (_) {}
   }
 
-  const STORAGE_KEY = "KA_AI_GEMINI_KEY_V1";
-  let apiKey = localStorage.getItem(STORAGE_KEY) || "";
+  const STORAGE_KEY = "KA_AI_CONFIG_V1";
+  const DEFAULT_CFG = {
+    provider: "gemini",
+    apiKey: localStorage.getItem("KA_AI_GEMINI_KEY_V1") || "",
+    baseUrl: "https://generativelanguage.googleapis.com",
+    model: ""
+  };
+
+  let cfg = Object.assign({}, DEFAULT_CFG);
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    cfg = Object.assign({}, DEFAULT_CFG, saved);
+  } catch (_) {}
+
+  let cachedGeminiModelsByKey = {};
 
   const panel = document.createElement("div");
   panel.style.cssText = [
@@ -12,7 +25,7 @@
     "top:60px",
     "right:8px",
     "z-index:2147483647",
-    "width:240px",
+    "width:255px",
     "background:#0f172a",
     "color:#f8fafc",
     "border:2px solid #38bdf8",
@@ -25,28 +38,89 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI SCAN V5</span>
+      <span>KA AI SCAN V5 MULTI</span>
       <button id="ka-ai-hide" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
-    <input id="ka-ai-key" type="password" placeholder="Dán Gemini API Key..." value="${apiKey}" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
+
+    <select id="ka-ai-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
+      <option value="gemini">Gemini (Tự dò model)</option>
+      <option value="groq">Groq (OpenAI API)</option>
+      <option value="openrouter">OpenRouter (OpenAI API)</option>
+      <option value="openai">OpenAI / Custom Compatible</option>
+    </select>
+
+    <input id="ka-ai-base" type="text" placeholder="Base URL..." value="${cfg.baseUrl}" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;margin-bottom:5px;font-size:11px;" />
+
+    <input id="ka-ai-model" type="text" placeholder="Model (để trống = tự chọn/mặc định)" value="${cfg.model}" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
+
+    <input id="ka-ai-key" type="password" placeholder="Dán API Key..." value="${cfg.apiKey}" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
+
     <button id="ka-ai-start" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-ai-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:160px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V5. Tải lại trang rồi bấm Bắt đầu.</div>
+    <div id="ka-ai-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:165px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V5 Multi-AI.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
 
+  const providerSelect = document.getElementById("ka-ai-provider");
+  const baseInput = document.getElementById("ka-ai-base");
+  const modelInput = document.getElementById("ka-ai-model");
   const keyInput = document.getElementById("ka-ai-key");
   const startBtn = document.getElementById("ka-ai-start");
   const statusBox = document.getElementById("ka-ai-status");
   const hideBtn = document.getElementById("ka-ai-hide");
 
-  hideBtn.onclick = () => {
-    panel.style.display = "none";
+  providerSelect.value = cfg.provider;
+
+  const PROVIDER_PRESETS = {
+    gemini: {
+      baseUrl: "https://generativelanguage.googleapis.com",
+      defaultModel: ""
+    },
+    groq: {
+      baseUrl: "https://api.groq.com/openai/v1",
+      defaultModel: "llama-3.3-70b-versatile"
+    },
+    openrouter: {
+      baseUrl: "https://openrouter.ai/api/v1",
+      defaultModel: "openrouter/free"
+    },
+    openai: {
+      baseUrl: "https://api.openai.com/v1",
+      defaultModel: "gpt-4o-mini"
+    }
   };
 
-  keyInput.onchange = () => {
-    apiKey = keyInput.value.trim();
-    localStorage.setItem(STORAGE_KEY, apiKey);
+  function saveConfig() {
+    cfg.provider = providerSelect.value;
+    cfg.baseUrl = baseInput.value.trim();
+    cfg.model = modelInput.value.trim();
+    cfg.apiKey = keyInput.value.trim();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+    if (cfg.apiKey) {
+      localStorage.setItem("KA_AI_GEMINI_KEY_V1", cfg.apiKey);
+    }
+  }
+
+  providerSelect.onchange = () => {
+    const p = providerSelect.value;
+    const preset = PROVIDER_PRESETS[p];
+    if (preset) {
+      baseInput.value = preset.baseUrl;
+      if (!modelInput.value.trim()) {
+        modelInput.placeholder = preset.defaultModel
+          ? `Mặc định: ${preset.defaultModel}`
+          : "Để trống = tự dò model Gemini";
+      }
+    }
+    saveConfig();
+  };
+
+  baseInput.onchange = saveConfig;
+  modelInput.onchange = saveConfig;
+  keyInput.onchange = saveConfig;
+
+  hideBtn.onclick = () => {
+    panel.style.display = "none";
   };
 
   function getText(el) {
@@ -75,7 +149,6 @@
   function scanScreen() {
     const allEls = Array.from(document.querySelectorAll("body *")).filter(isVisible);
 
-    // Tìm mốc giới hạn vùng bài tập (trên "Nội dung liên quan" và trên thanh dưới cùng)
     const relatedEl = allEls.find((el) =>
       /nội dung liên quan/i.test((el.innerText || "").trim()) &&
       el.getBoundingClientRect().height < 80
@@ -91,7 +164,6 @@
       bottomBar ? bottomBar.getBoundingClientRect().top : window.innerHeight
     );
 
-    // Lấy toàn bộ text trong vùng câu hỏi/bài tập để gửi AI đọc đề
     const questionText = allEls
       .filter((el) => {
         const r = el.getBoundingClientRect();
@@ -102,7 +174,6 @@
       .join(" | ")
       .slice(0, 2500);
 
-    // Tìm các hàng đáp án (thường rộng gần hết khung bài, cao khoảng 36–140px, nằm xếp chồng theo chiều dọc)
     const rowCandidates = allEls.filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.top < minTop || r.bottom > maxBottom + 10) return false;
@@ -114,7 +185,6 @@
         return false;
       }
 
-      // Loại trừ các hàng nằm bên trong nhau (chỉ giữ cấp hàng gọn nhất)
       const hasSmallerRowInside = allEls.some((other) => {
         if (other === el || !el.contains(other)) return false;
         const or = other.getBoundingClientRect();
@@ -126,14 +196,12 @@
       });
       if (hasSmallerRowInside) return false;
 
-      // Hàng đáp án thường có chữ cái A/B/C/D, thẻ radio/checkbox, hoặc công thức/ký hiệu bên trong
       return (
         /^[A-E]\b/.test(txt) ||
         Boolean(el.querySelector('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg'))
       );
     });
 
-    // Khử trùng nếu hai phần tử bọc cùng một hàng ở cùng tọa độ top
     const dedupedRows = [];
     rowCandidates
       .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
@@ -183,7 +251,6 @@
     const cx = r ? Math.round(r.left + r.width / 2) : x;
     const cy = r ? Math.round(r.top + r.height / 2) : y;
 
-    // Ưu tiên bấm vào nút/input/radio bên trong nếu có, không thì bấm vào điểm trung tâm hàng
     const innerBtn = el && el.querySelector ? el.querySelector('button, [role="radio"], [role="checkbox"], input, label') : null;
     const target = innerBtn || document.elementFromPoint(cx, cy) || el;
 
@@ -214,11 +281,11 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  async function askAI(key, scanData) {
+  function buildPrompt(scanData) {
     const choiceList = scanData.choices
       .map((c) => `[${c.index}]: ${c.text}`)
       .join("\n");
-    const prompt = [
+    return [
       "Bạn là bộ giải bài tập trắc nghiệm và tự luận.",
       "Trả về DUY NHẤT JSON hợp lệ:",
       'Trắc nghiệm: {"type":"choice","index":0,"answer":"..."}',
@@ -227,26 +294,144 @@
       `Danh sách lựa chọn:\n${choiceList}`,
       `Nội dung câu hỏi:\n${scanData.questionText}`
     ].join("\n\n");
+  }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const match = raw.match(/\{[\s\S]*\}/);
+  function parseJsonAnswer(rawText) {
+    const match = String(rawText || "").match(/\{[\s\S]*\}/);
     if (!match) throw new Error("AI không trả về JSON");
     return JSON.parse(match[0]);
   }
 
+  async function discoverGeminiModels(baseUrl, key) {
+    const cleanBase = (baseUrl || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
+    const cacheKey = `${cleanBase}::${key}`;
+    if (cachedGeminiModelsByKey[cacheKey] && cachedGeminiModelsByKey[cacheKey].length) {
+      return cachedGeminiModelsByKey[cacheKey];
+    }
+
+    const fallbackList = [
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-2.0-flash",
+      "gemini-2.0-flash-lite"
+    ];
+
+    try {
+      const res = await fetch(`${cleanBase}/v1beta/models?key=${encodeURIComponent(key)}`);
+      if (!res.ok) return fallbackList;
+      const data = await res.json();
+      const models = Array.isArray(data.models) ? data.models : [];
+
+      const supported = models
+        .filter(
+          (m) =>
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes("generateContent")
+        )
+        .map((m) => String(m.name || "").replace(/^models\//, ""))
+        .filter((name) => name && !/embedding|imagen|veo|lyria|aqa/i.test(name));
+
+      const ordered = [
+        ...supported.filter((n) => /flash/i.test(n)),
+        ...supported.filter((n) => !/flash/i.test(n)),
+        ...fallbackList
+      ];
+      const unique = [...new Set(ordered)];
+      cachedGeminiModelsByKey[cacheKey] = unique;
+      return unique;
+    } catch (_) {
+      return fallbackList;
+    }
+  }
+
+  async function askGemini(currentCfg, prompt) {
+    const cleanBase = (currentCfg.baseUrl || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
+    const candidates = currentCfg.model
+      ? [currentCfg.model, ...(await discoverGeminiModels(cleanBase, currentCfg.apiKey))]
+      : await discoverGeminiModels(cleanBase, currentCfg.apiKey);
+
+    const uniqueModels = [...new Set(candidates.filter(Boolean))];
+    let lastErr = new Error("Không gọi được model Gemini nào.");
+
+    for (let i = 0; i < uniqueModels.length; i++) {
+      const m = uniqueModels[i];
+      const url = `${cleanBase}/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(currentCfg.apiKey)}`;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+        });
+        if (res.status === 404 || res.status === 429) {
+          lastErr = new Error(`HTTP ${res.status} (${m})`);
+          continue;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status} (${m})`);
+        const data = await res.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        return { parsed: parseJsonAnswer(raw), usedLabel: `gemini:${m}` };
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        if (!/HTTP (404|429)/.test(lastErr.message)) throw lastErr;
+      }
+    }
+    throw lastErr;
+  }
+
+  async function askOpenAiCompatible(currentCfg, prompt) {
+    const preset = PROVIDER_PRESETS[currentCfg.provider] || PROVIDER_PRESETS.openai;
+    const cleanBase = (currentCfg.baseUrl || preset.baseUrl).replace(/\/+$/, "");
+    const model = currentCfg.model || preset.defaultModel || "gpt-4o-mini";
+
+    // Nếu người dùng nhập thẳng full /chat/completions thì giữ nguyên, không thì nối thêm /chat/completions
+    const endpoint = /\/chat\/completions$/i.test(cleanBase)
+      ? cleanBase
+      : `${cleanBase}/chat/completions`;
+
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${currentCfg.apiKey}`
+    };
+
+    if (currentCfg.provider === "openrouter") {
+      headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
+      headers["X-Title"] = "KA AI SCAN V5 MULTI";
+    }
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        messages: [{ role: "user", content: prompt }]
+      })
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} (${currentCfg.provider}/${model})`);
+    }
+
+    const data = await res.json();
+    const raw =
+      data?.choices?.[0]?.message?.content ||
+      data?.output_text ||
+      "";
+    return { parsed: parseJsonAnswer(raw), usedLabel: `${currentCfg.provider}:${model}` };
+  }
+
+  async function askAI(currentCfg, scanData) {
+    const prompt = buildPrompt(scanData);
+    if (currentCfg.provider === "gemini") {
+      return askGemini(currentCfg, prompt);
+    }
+    return askOpenAiCompatible(currentCfg, prompt);
+  }
+
   startBtn.onclick = async () => {
-    apiKey = keyInput.value.trim();
-    localStorage.setItem(STORAGE_KEY, apiKey);
-    if (!apiKey) {
-      statusBox.textContent = "Thiếu Gemini API Key.";
+    saveConfig();
+    if (!cfg.apiKey) {
+      statusBox.textContent = "Thiếu API Key.";
       return;
     }
     startBtn.disabled = true;
@@ -260,8 +445,8 @@
         return;
       }
 
-      statusBox.textContent = `Thấy ${s1.choices.length} lựa chọn, ${s1.inputs.length} ô nhập. Đang hỏi AI...`;
-      const ans = await askAI(apiKey, s1);
+      statusBox.textContent = `Thấy ${s1.choices.length} lựa chọn, ${s1.inputs.length} ô nhập. Đang hỏi AI (${cfg.provider})...`;
+      const { parsed: ans, usedLabel } = await askAI(cfg, s1);
       const s2 = scanScreen();
 
       if (ans.type === "choice") {
@@ -278,7 +463,7 @@
         }
 
         const pt = clickAtCoord(targetChoice.el, targetChoice.x, targetChoice.y);
-        statusBox.textContent = `Đã bấm [${targetChoice.index}] tại (${pt.x}, ${pt.y}).`;
+        statusBox.textContent = `Đã bấm [${targetChoice.index}] tại (${pt.x}, ${pt.y}) [${usedLabel}].`;
       } else if (ans.type === "input") {
         const vals = Array.isArray(ans.values) ? ans.values : [];
         if (!s2.inputs.length || !vals.length) {
@@ -292,7 +477,7 @@
           setInputValue(inp.el, v);
         });
         try { navigator.clipboard.writeText(String(vals[0])); } catch (_) {}
-        statusBox.textContent = `Đã điền "${vals.join(", ")}" tại (${pt.x}, ${pt.y}).`;
+        statusBox.textContent = `Đã điền "${vals.join(", ")}" tại (${pt.x}, ${pt.y}) [${usedLabel}].`;
       } else {
         throw new Error("Kiểu đáp án không hỗ trợ.");
       }
