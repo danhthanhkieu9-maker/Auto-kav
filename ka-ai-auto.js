@@ -78,7 +78,7 @@
     },
     groq: {
       baseUrl: "https://api.groq.com/openai/v1",
-      defaultModel: "llama-3.3-70b-versatile"
+      defaultModel: "llama-3.1-8b-instant"
     },
     openrouter: {
       baseUrl: "https://openrouter.ai/api/v1",
@@ -329,7 +329,11 @@
             m.supportedGenerationMethods.includes("generateContent")
         )
         .map((m) => String(m.name || "").replace(/^models\//, ""))
-        .filter((name) => name && !/embedding|imagen|veo|lyria|aqa/i.test(name));
+        .filter(
+          (name) =>
+            name &&
+            !/embedding|imagen|veo|lyria|aqa|tts|audio|live|native-audio/i.test(name)
+        );
 
       const ordered = [
         ...supported.filter((n) => /flash/i.test(n)),
@@ -362,7 +366,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
         });
-        if (res.status === 404 || res.status === 429) {
+        if (res.status === 400 || res.status === 404 || res.status === 429) {
           lastErr = new Error(`HTTP ${res.status} (${m})`);
           continue;
         }
@@ -372,7 +376,7 @@
         return { parsed: parseJsonAnswer(raw), usedLabel: `gemini:${m}` };
       } catch (err) {
         lastErr = err instanceof Error ? err : new Error(String(err));
-        if (!/HTTP (404|429)/.test(lastErr.message)) throw lastErr;
+        if (!/HTTP (400|404|429)/.test(lastErr.message)) throw lastErr;
       }
     }
     throw lastErr;
@@ -383,7 +387,6 @@
     const cleanBase = (currentCfg.baseUrl || preset.baseUrl).replace(/\/+$/, "");
     const model = currentCfg.model || preset.defaultModel || "gpt-4o-mini";
 
-    // Nếu người dùng nhập thẳng full /chat/completions thì giữ nguyên, không thì nối thêm /chat/completions
     const endpoint = /\/chat\/completions$/i.test(cleanBase)
       ? cleanBase
       : `${cleanBase}/chat/completions`;
@@ -408,11 +411,18 @@
       })
     });
 
+    const textBody = await res.text();
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} (${currentCfg.provider}/${model})`);
     }
 
-    const data = await res.json();
+    let data;
+    try {
+      data = JSON.parse(textBody);
+    } catch (_) {
+      throw new Error("Server trả về HTML/không phải JSON.");
+    }
+
     const raw =
       data?.choices?.[0]?.message?.content ||
       data?.output_text ||
