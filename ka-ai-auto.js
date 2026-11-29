@@ -22,7 +22,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.4 MATH FIX</span>
+      <span>KA AI V6.5 SOLVER</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +35,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:165px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.4.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:165px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.5.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -156,12 +156,12 @@
     const questionText = visible
       .filter((el) => {
         const r = el.getBoundingClientRect();
-        return r.top >= 65 && r.top < window.innerHeight * 0.78 && r.height >= 16 && r.height < 160;
+        return r.top >= 65 && r.top < window.innerHeight * 0.85 && r.height >= 16 && r.height < 180;
       })
       .map(cleanText)
-      .filter((t, i, a) => t && t.length < 300 && !/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố)$/i.test(t) && a.indexOf(t) === i)
+      .filter((t, i, a) => t && t.length < 320 && !/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố)$/i.test(t) && a.indexOf(t) === i)
       .join(" | ")
-      .slice(0, 2200);
+      .slice(0, 2600);
 
     const rows = visible
       .filter((el) => {
@@ -291,7 +291,7 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.4";
+      headers["X-Title"] = "KA AI V6.5";
     }
     const res = await fetchTimeout(endpoint, {
       method: "POST",
@@ -323,7 +323,7 @@
       }
 
       const modeHint = hasInput
-        ? 'Đây là câu tự luận có ô nhập. Lưu ý: nếu là cặp nghiệm (x; y), vị trí thứ nhất là x, vị trí thứ hai là y; phải xác định đúng biến nào đã có giá trị và biến nào cần tìm rồi giải phương trình cẩn thận. Trả về {"type":"input","reason":"...","values":["giá trị số hoặc biểu thức"]}.'
+        ? 'Đây là câu tự luận có ô nhập. Cặp nghiệm (x; y) luôn gồm x ở trước, y ở sau. Nếu đã biết y thì thay đúng vào y rồi giải tìm x; nếu đã biết x thì thay đúng vào x rồi tính y. Không tự bịa giá trị không có trong đề. Trả về {"type":"input","reason":"...","values":["giá trị số hoặc biểu thức"]}.'
         : 'Đây là câu trắc nghiệm. Hãy trả về {"type":"choice","reason":"...","index":0,"answer":"..."}.';
 
       const prompt = [
@@ -331,7 +331,7 @@
         "Giải chính xác từng bước ngắn gọn trong 'reason', kiểm tra lại phép tính trước khi chốt, sau đó trả về DUY NHẤT 1 object JSON hợp lệ:",
         `Số ô nhập: ${s1.inputs.length}`,
         `Lựa chọn:\n${s1.choices.map((x) => `[${x.index}] ${x.text}`).join("\n")}`,
-        `Câu hỏi:\n${s1.questionText}`
+        `Nội dung trang:\n${s1.questionText}`
       ].join("\n\n");
 
       setStatus(`Đang gọi ${cfg.provider} (${cfg.model})...`);
