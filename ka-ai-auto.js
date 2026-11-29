@@ -37,7 +37,7 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V7.0.4</span>" +
+      "<span>KA AI V7.0.5</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
@@ -53,7 +53,7 @@
       '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
     "</div>" +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0.4.</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0.5.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
@@ -216,7 +216,7 @@
   function isNoiseText(t) {
     var s = safeStr(t).replace(INVISIBLE_RE, "").trim();
     if (!s) return true;
-    if (/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố|hãy chọn 1 đáp án:?|kiểm tra kết quả)$/i.test(s)) return true;
+    if (/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố|hãy chọn 1 đáp án:?)$/i.test(s)) return true;
     if (/tuần liên tiếp có kỹ năng mới|đạt cấp độ thành thạo|bài luyện tập này bao gồm/i.test(s)) return true;
     if (/^cấp độ\s*\d+\s*\d+\s*\/\s*\d+\s*kỹ năng$/i.test(s)) return true;
     return false;
@@ -240,12 +240,13 @@
   function isChoiceCandidate(el, t, r, visible) {
     if (!t || t.length > 340 || isNoiseText(t)) return false;
     if (CHOICE_TF_RE.test(t)) return true;
-    if (/^[A-E](?:\s|$|[.):])/.test(t) && r.width >= 120 && r.height >= 36 && r.height <= 260) {
+    // Bắt thẻ lựa chọn kiểu mới A{...}, B{...}, C{...}, D{...} hoặc A ...
+    if (/^[A-E](?:[\s{⎧⎨⎩⎪⟦.]|[.):]|$)/.test(t) && r.width >= 120 && r.height >= 36 && r.height <= 260) {
       var hasSmallerChoiceChild = visible.some(function (o) {
         if (o === el || !el.contains(o)) return false;
         var or = rectOf(o);
         var ot = cleanText(o);
-        return /^[A-E](?:\s|$|[.):])/.test(ot) && or.width >= 100 && or.height >= 32 && or.height < r.height - 2;
+        return /^[A-E](?:[\s{⎧⎨⎩⎪⟦.]|[.):]|$)/.test(ot) && or.width >= 100 && or.height >= 32 && or.height < r.height - 2;
       });
       if (!hasSmallerChoiceChild) return true;
     }
@@ -263,7 +264,7 @@
   }
 
   function scan() {
-    var maxScanBottom = window.innerHeight * 1.5;
+    var maxScanBottom = window.innerHeight * 1.6;
     var visible = queryAll("body *").filter(function (el) {
       if (panel.contains(el)) return false;
       var r = rectOf(el);
@@ -335,7 +336,6 @@
     var questionText = qParts.join(" | ").slice(0, 3000);
     var isGraph = Boolean(findGraphBox()) && /vẽ đường thẳng|biểu diễn|đồ thị|mặt phẳng tọa độ/i.test(questionText);
 
-    // Mở rộng giới hạn dưới để bắt được lựa chọn D nằm dưới nút "Kiểm tra kết quả"
     var rows = isGraph ? [] : visible
       .filter(function (el) {
         var r = rectOf(el);
@@ -469,9 +469,13 @@
     var s = normalizeMathStr(expr).replace(/\s+/g, "");
     if (!s || hasNonLinearMark(s)) return null;
 
+    var divBad = false;
     s = s.replace(/\(([^()]+)\)\/([+-]?\d+(?:\.\d+)?)/g, function (_, inner, divStr) {
       var d = Number(divStr);
-      if (!isFinite(d) || Math.abs(d) < 1e-9) return "";
+      if (!isFinite(d) || Math.abs(d) < 1e-9) {
+        divBad = true;
+        return "";
+      }
       var tks = inner.match(/[+-]?[^+-]+/g) || [];
       return tks.map(function (tk) {
         var mx = tk.match(/^([+-]?\d*(?:\.\d+)?)x(?:\^\(?1\)?)?$/i);
@@ -484,17 +488,25 @@
           var cy = my[1] === "" || my[1] === "+" ? 1 : my[1] === "-" ? -1 : Number(my[1]);
           return (cy / d) + "y";
         }
-        if (/[a-zA-Z]/.test(tk)) return "__BAD__";
+        if (/[a-zA-Z]/.test(tk)) {
+          divBad = true;
+          return "";
+        }
         var nc = Number(tk);
-        return isFinite(nc) ? String(nc / d) : "";
+        if (!isFinite(nc)) {
+          divBad = true;
+          return "";
+        }
+        return String(nc / d);
       }).join("+").replace(/\+\-/g, "-");
     });
 
-    if (s.indexOf("__BAD__") !== -1) return null;
+    if (divBad) return null;
 
     var guard = 0;
     while (/\([^()]+\)/.test(s) && guard++ < 10) {
       var bad = false;
+      var before = s;
       s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
         if (/[xy]/i.test(kRaw) && /[xy]/i.test(inner)) {
           bad = true;
@@ -522,14 +534,19 @@
             return "";
           }
           var nC = Number(tk);
-          return isFinite(nC) ? String(k * nC) : "";
+          if (!isFinite(nC)) {
+            bad = true;
+            return "";
+          }
+          return String(k * nC);
         }).join("+").replace(/\+\-/g, "-");
       });
-      if (bad) return null;
+      if (bad || s === before) return null;
     }
 
     if (/[()]/.test(s) || hasNonLinearMark(s)) return null;
     var tokens = s.match(/[+-]?[^+-]+/g) || [];
+    if (!tokens.length) return null;
     var ax = 0, by = 0, num = 0;
     for (var i = 0; i < tokens.length; i++) {
       var tk = tokens[i];
@@ -596,7 +613,8 @@
   }
 
   function splitEquationsFromChunk(chunk) {
-    var t = cleanSingleEquation(chunk).replace(/^[A-E](?:[.):]\s*|\s+)/i, "");
+    var t = cleanSingleEquation(chunk).replace(/^[A-E](?:[\s{⎧⎨⎩⎪⟦.]|[.):])?/i, "");
+    t = cleanSingleEquation(t);
     var eqPositions = [];
     for (var i = 0; i < t.length; i++) {
       if (t[i] === "=") eqPositions.push(i);
@@ -604,26 +622,58 @@
     if (eqPositions.length < 2) {
       return t.indexOf("=") !== -1 ? [t] : [];
     }
-    var out = [];
-    var start = 0;
-    for (var k = 0; k < eqPositions.length - 1; k++) {
-      var eqPos = eqPositions[k];
-      var nextEqPos = eqPositions[k + 1];
-      var between = t.slice(eqPos + 1, nextEqPos);
-      var m = between.match(/^(\s*[+-]?\d+(?:\.\d+)?)\s+(.+)$/);
-      if (m) {
-        out.push(cleanSingleEquation(t.slice(start, eqPos + 1 + m[1].length)));
-        start = eqPos + 1 + m[1].length;
-        continue;
-      }
-      var mGlued = between.match(/^(\s*[+-]?\d+(?:\.\d+)?)([+-]?\d*(?:\.\d+)?[xy].*)$/i);
-      if (mGlued) {
-        out.push(cleanSingleEquation(t.slice(start, eqPos + 1 + mGlued[1].length)));
-        start = eqPos + 1 + mGlued[1].length;
+
+    var lhs1 = t.slice(0, eqPositions[0]).trim();
+    var between = t.slice(eqPositions[0] + 1, eqPositions[1]).trim();
+    var rhs2 = t.slice(eqPositions[1] + 1).trim();
+
+    // Tìm tất cả điểm cắt ở mức ngoặc depth === 0 giữa vế phải PT1 và vế trái PT2
+    var depth = 0;
+    var splits = [];
+    for (var idx = 1; idx < between.length; idx++) {
+      var ch = between[idx];
+      if (ch === "(") {
+        depth++;
+      } else if (ch === ")") {
+        depth--;
+      } else if (depth === 0) {
+        var prevCh = between[idx - 1];
+        if (ch === "+" || ch === "-" || /\s/.test(ch)) {
+          splits.push(idx);
+        } else if (prevCh === ")" && /[0-9a-zA-Z(]/.test(ch)) {
+          splits.push(idx);
+        } else if (/[0-9]/.test(prevCh) && /[a-zA-Z(]/.test(ch)) {
+          splits.push(idx);
+        } else if (/[0-9]/.test(prevCh) && /[0-9]/.test(ch) && /^\d+[a-zA-Z(]/.test(between.slice(idx))) {
+          splits.push(idx);
+        }
       }
     }
-    out.push(cleanSingleEquation(t.slice(start)));
-    return out.filter(function (item) { return item.indexOf("=") !== -1; });
+
+    // Ưu tiên điểm cắt mà cả 2 phương trình đều là PT bậc nhất 2 ẩn hợp lệ
+    for (var s1 = 0; s1 < splits.length; s1++) {
+      var sp = splits[s1];
+      var rhs1 = between.slice(0, sp).trim();
+      var lhs2 = between.slice(sp).trim();
+      if (!rhs1 || !lhs2) continue;
+      var eq1 = lhs1 + "=" + rhs1;
+      var eq2 = lhs2 + "=" + rhs2;
+      if (isValidLinearTwoVarEq(eq1) && isValidLinearTwoVarEq(eq2)) {
+        return [eq1, eq2];
+      }
+    }
+
+    // Dự phòng: lấy điểm cắt hợp cú pháp đầu tiên để phát hiện sai (ví dụ bậc 2 hoặc 3 ẩn)
+    for (var s2 = 0; s2 < splits.length; s2++) {
+      var sp2 = splits[s2];
+      var r1 = between.slice(0, sp2).trim();
+      var l2 = between.slice(sp2).trim();
+      if (r1 && l2 && !/[+\-*/=(]$/.test(r1) && !/^[*/)=]/.test(l2)) {
+        return [lhs1 + "=" + r1, l2 + "=" + rhs2];
+      }
+    }
+
+    return [t];
   }
 
   function extractEquationsFromText(text) {
@@ -659,6 +709,7 @@
     if (!s || !s.questionText) return null;
     var normQ = normalizeMathStr(s.questionText);
 
+    // 1. Dạng Đúng / Sai: Hệ hai phương trình bậc nhất hai ẩn
     if (/hệ\s+(?:phương trình|pt)\s+(?:sau(?: đây)?|dưới đây)\s+có\s+(?:phải\s+)?là\s+(?:một\s+)?hệ\s+(?:gồm\s+)?(?:hai|2)\s+(?:phương trình|pt)\s+bậc nhất\s+(?:hai|2)\s+ẩn\s+(?:hay\s+)?không/i.test(normQ) && s.choices.length >= 2) {
       var choiceTrue = findChoiceByLabel(s.choices, "đúng");
       var choiceFalse = findChoiceByLabel(s.choices, "sai");
@@ -683,6 +734,7 @@
       }
     }
 
+    // 2. Dạng trắc nghiệm: "Hệ nào sau đây là hệ hai phương trình bậc nhất hai ẩn?"
     if (/hệ\s+nào\s+(?:sau(?: đây)?|dưới đây)\s+là\s+hệ\s+(?:gồm\s+)?(?:hai|2)\s+(?:phương trình|pt)\s+bậc nhất\s+(?:hai|2)\s+ẩn/i.test(normQ) && s.choices.length >= 2) {
       var validHits = [];
       for (var idx = 0; idx < s.choices.length; idx++) {
@@ -701,6 +753,7 @@
       }
     }
 
+    // 3. Giải hệ 2 phương trình bậc nhất hai ẩn
     var allEqs = extractEquationsFromText(normQ);
     if (allEqs.length >= 2 && /nghiệm/i.test(normQ)) {
       var c1 = parseCanonicalLinearEq(allEqs[0]);
@@ -727,6 +780,7 @@
       }
     }
 
+    // 4. Tìm giá trị còn thiếu của nghiệm (x; y)
     var eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     var pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
 
@@ -750,6 +804,7 @@
       }
     }
 
+    // 5. Đồ thị đường thẳng ax + by = c
     if (s.isGraph && eqMatch) {
       var ga = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
       var gbStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
@@ -767,6 +822,7 @@
       }
     }
 
+    // 6. Phương trình bậc nhất một ẩn
     var linOneMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d+(?:\.\d+)?)\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     if (s.inputs.length === 1 && linOneMatch && !/y/i.test(normQ)) {
       var la = linOneMatch[1] === "" || linOneMatch[1] === "+" ? 1 : linOneMatch[1] === "-" ? -1 : Number(linOneMatch[1]);
@@ -778,6 +834,7 @@
       }
     }
 
+    // 7. Căn bậc hai số học đơn giản
     var sqrtMatch = normQ.match(/√\s*\(?\s*([+-]?\d+(?:\.\d+)?)\s*\)?/);
     if (s.inputs.length === 1 && sqrtMatch && !/[xy]/i.test(normQ)) {
       var sv = Number(sqrtMatch[1]);
@@ -904,7 +961,7 @@
       var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
       if (cfg.provider === "openrouter") {
         headers["HTTP-Referer"] = "https://khanacademy.org";
-        headers["X-Title"] = "KA AI V7.0.4";
+        headers["X-Title"] = "KA AI V7.0.5";
       }
 
       postJsonXhr(endpoint, headers, JSON.stringify({
