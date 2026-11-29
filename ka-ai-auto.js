@@ -37,7 +37,7 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V7.0.2</span>" +
+      "<span>KA AI V7.0.4</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
@@ -53,7 +53,7 @@
       '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
     "</div>" +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0.2.</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0.4.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
@@ -75,6 +75,7 @@
 
   var INVISIBLE_RE = /[\u200b-\u200f\u2060-\u2064\ufeff]/g;
   var SEP_RE = /\r?\n|\\n|\\\\|;|\u2028|\u2029|⏎|↵|¶|\|/;
+  var CHOICE_TF_RE = /^(?:[A-E](?:[.):]\s*|\s*)|[○◯●□☐]\s*|\(\s*\)\s*)?(đúng|sai)\.?$/i;
 
   function safeStr(v) {
     if (v === null || v === undefined) return "";
@@ -215,8 +216,8 @@
   function isNoiseText(t) {
     var s = safeStr(t).replace(INVISIBLE_RE, "").trim();
     if (!s) return true;
-    if (/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố|hãy chọn 1 đáp án:?)$/i.test(s)) return true;
-    if (/tuần liên tiếp có kỹ năng mới|đạt cấp độ thành thạo/i.test(s)) return true;
+    if (/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố|hãy chọn 1 đáp án:?|kiểm tra kết quả)$/i.test(s)) return true;
+    if (/tuần liên tiếp có kỹ năng mới|đạt cấp độ thành thạo|bài luyện tập này bao gồm/i.test(s)) return true;
     if (/^cấp độ\s*\d+\s*\d+\s*\/\s*\d+\s*kỹ năng$/i.test(s)) return true;
     return false;
   }
@@ -225,7 +226,7 @@
     var svgs = queryAll("svg").filter(function (svg) {
       if (panel.contains(svg)) return false;
       var r = rectOf(svg);
-      return r.width >= 180 && r.height >= 180 && r.top > 50 && r.top < window.innerHeight * 0.9;
+      return r.width >= 180 && r.height >= 180 && r.top > 50 && r.top < window.innerHeight * 1.2;
     });
     if (!svgs.length) return null;
     svgs.sort(function (a, b) {
@@ -236,19 +237,45 @@
     return { svg: svgs[0], rect: rectOf(svgs[0]) };
   }
 
+  function isChoiceCandidate(el, t, r, visible) {
+    if (!t || t.length > 340 || isNoiseText(t)) return false;
+    if (CHOICE_TF_RE.test(t)) return true;
+    if (/^[A-E](?:\s|$|[.):])/.test(t) && r.width >= 120 && r.height >= 36 && r.height <= 260) {
+      var hasSmallerChoiceChild = visible.some(function (o) {
+        if (o === el || !el.contains(o)) return false;
+        var or = rectOf(o);
+        var ot = cleanText(o);
+        return /^[A-E](?:\s|$|[.):])/.test(ot) && or.width >= 100 && or.height >= 32 && or.height < r.height - 2;
+      });
+      if (!hasSmallerChoiceChild) return true;
+    }
+    if (r.width >= Math.min(window.innerWidth * 0.45, 220) && r.height >= 40 && r.height <= 260) {
+      var hasChildRow = visible.some(function (o) {
+        if (o === el || !el.contains(o)) return false;
+        var or = rectOf(o);
+        return or.width >= Math.min(window.innerWidth * 0.45, 220) && or.height >= 36 && or.height < r.height - 3;
+      });
+      if (!hasChildRow) {
+        return queryAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg', el).length > 0;
+      }
+    }
+    return false;
+  }
+
   function scan() {
+    var maxScanBottom = window.innerHeight * 1.5;
     var visible = queryAll("body *").filter(function (el) {
       if (panel.contains(el)) return false;
       var r = rectOf(el);
       var st = styleOf(el);
       var op = parseFloat(st.opacity);
-      return r.width >= 16 && r.height >= 16 && st.display !== "none" && st.visibility !== "hidden" && (isNaN(op) || op > 0);
+      return r.width >= 16 && r.height >= 16 && r.top <= maxScanBottom && st.display !== "none" && st.visibility !== "hidden" && (isNaN(op) || op > 0);
     });
 
     var inputs = visible
       .filter(function (el) {
         var r = rectOf(el);
-        if (r.top < 55 || r.top > window.innerHeight * 0.9) return false;
+        if (r.top < 45 || r.top > maxScanBottom) return false;
         try {
           if (el.matches('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]')) {
             return true;
@@ -284,7 +311,7 @@
     for (var q = 0; q < visible.length; q++) {
       var qEl = visible[q];
       var qr = rectOf(qEl);
-      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 420) {
+      if (qr.top >= 45 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 420) {
         var qt = cleanText(qEl);
         if (qt && qt.length < 520 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
           qParts.push(qt);
@@ -297,7 +324,7 @@
       var kn = katexNodes[k];
       if (panel.contains(kn)) continue;
       var kr = rectOf(kn);
-      if (kr.top >= 80 && kr.top < window.innerHeight * 0.82 && kr.width >= 12) {
+      if (kr.top >= 50 && kr.top < window.innerHeight * 0.85 && kr.width >= 12) {
         var kt = cleanText(kn);
         if (kt && qParts.indexOf(kt) === -1 && qParts.join(" ").indexOf(kt) === -1) {
           qParts.push(kt);
@@ -308,27 +335,13 @@
     var questionText = qParts.join(" | ").slice(0, 3000);
     var isGraph = Boolean(findGraphBox()) && /vẽ đường thẳng|biểu diễn|đồ thị|mặt phẳng tọa độ/i.test(questionText);
 
+    // Mở rộng giới hạn dưới để bắt được lựa chọn D nằm dưới nút "Kiểm tra kết quả"
     var rows = isGraph ? [] : visible
       .filter(function (el) {
         var r = rectOf(el);
-        if (r.top < 65 || r.top > window.innerHeight * 0.92) return false;
-        if (r.height < 22 || r.height > 210) return false;
+        if (r.top < 50 || r.top > maxScanBottom) return false;
         var t = cleanText(el);
-        if (!t || t.length > 300 || isNoiseText(t)) return false;
-
-        var isTrueFalseOpt = /^(?:[A-E][.):]\s*|[○◯●□☐]\s*|\(\s*\)\s*)?(đúng|sai)\.?$/i.test(t);
-        if (!isTrueFalseOpt && r.width < window.innerWidth * 0.5) return false;
-
-        var hasChildRow = visible.some(function (o) {
-          if (o === el || !el.contains(o)) return false;
-          var or = rectOf(o);
-          var ot = cleanText(o);
-          if (isTrueFalseOpt) return ot === t && or.width >= 18 && or.height >= 18;
-          return or.width >= window.innerWidth * 0.5 && or.height >= 24 && or.height < r.height - 3;
-        });
-        if (hasChildRow) return false;
-
-        return isTrueFalseOpt || /^[A-E]\b/.test(t) || queryAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg', el).length > 0;
+        return isChoiceCandidate(el, t, r, visible);
       })
       .sort(function (a, b) { return rectOf(a).top - rectOf(b).top || rectOf(a).left - rectOf(b).left; });
 
@@ -336,9 +349,12 @@
     for (var c = 0; c < rows.length; c++) {
       var cEl = rows[c];
       var cr = rectOf(cEl);
+      var cText = cleanText(cEl);
       var cDup = false;
       for (var m = 0; m < choices.length; m++) {
-        if (Math.abs(choices[m].top - cr.top) < 12 && Math.abs(choices[m].left - cr.left) < 24) {
+        var sameSpot = Math.abs(choices[m].top - cr.top) < 14 && Math.abs(choices[m].left - cr.left) < 30;
+        var sameText = choices[m].text === cText && Math.abs(choices[m].top - cr.top) < 28;
+        if (sameSpot || sameText) {
           cDup = true;
           break;
         }
@@ -347,7 +363,7 @@
         choices.push({
           index: choices.length,
           el: cEl,
-          text: cleanText(cEl),
+          text: cText,
           x: Math.round(cr.left + cr.width / 2),
           y: Math.round(cr.top + cr.height / 2),
           top: cr.top,
@@ -468,32 +484,51 @@
           var cy = my[1] === "" || my[1] === "+" ? 1 : my[1] === "-" ? -1 : Number(my[1]);
           return (cy / d) + "y";
         }
+        if (/[a-zA-Z]/.test(tk)) return "__BAD__";
         var nc = Number(tk);
         return isFinite(nc) ? String(nc / d) : "";
       }).join("+").replace(/\+\-/g, "-");
     });
 
-    s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
-      var k = kRaw === "" || kRaw === "+" ? 1 : kRaw === "-" ? -1 : Number(kRaw);
-      if (!isFinite(k)) return "";
-      var tokens = inner.match(/[+-]?[^+-]+/g) || [];
-      return tokens.map(function (tk) {
-        var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x(?:\^\(?1\)?)?$/i);
-        if (mX) {
-          var cX = mX[1] === "" || mX[1] === "+" ? 1 : mX[1] === "-" ? -1 : Number(mX[1]);
-          return (k * cX) + "x";
-        }
-        var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y(?:\^\(?1\)?)?$/i);
-        if (mY) {
-          var cY = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(mY[1]);
-          return (k * cY) + "y";
-        }
-        var nC = Number(tk);
-        return isFinite(nC) ? String(k * nC) : "";
-      }).join("+").replace(/\+\-/g, "-");
-    });
+    if (s.indexOf("__BAD__") !== -1) return null;
 
-    if (hasNonLinearMark(s)) return null;
+    var guard = 0;
+    while (/\([^()]+\)/.test(s) && guard++ < 10) {
+      var bad = false;
+      s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
+        if (/[xy]/i.test(kRaw) && /[xy]/i.test(inner)) {
+          bad = true;
+          return "";
+        }
+        var k = kRaw === "" || kRaw === "+" ? 1 : kRaw === "-" ? -1 : Number(kRaw);
+        if (!isFinite(k)) {
+          bad = true;
+          return "";
+        }
+        var tokens = inner.match(/[+-]?[^+-]+/g) || [];
+        return tokens.map(function (tk) {
+          var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x(?:\^\(?1\)?)?$/i);
+          if (mX) {
+            var cX = mX[1] === "" || mX[1] === "+" ? 1 : mX[1] === "-" ? -1 : Number(mX[1]);
+            return (k * cX) + "x";
+          }
+          var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y(?:\^\(?1\)?)?$/i);
+          if (mY) {
+            var cY = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(mY[1]);
+            return (k * cY) + "y";
+          }
+          if (/[a-zA-Z]/.test(tk)) {
+            bad = true;
+            return "";
+          }
+          var nC = Number(tk);
+          return isFinite(nC) ? String(k * nC) : "";
+        }).join("+").replace(/\+\-/g, "-");
+      });
+      if (bad) return null;
+    }
+
+    if (/[()]/.test(s) || hasNonLinearMark(s)) return null;
     var tokens = s.match(/[+-]?[^+-]+/g) || [];
     var ax = 0, by = 0, num = 0;
     for (var i = 0; i < tokens.length; i++) {
@@ -512,6 +547,7 @@
         by += cy;
         continue;
       }
+      if (/[a-zA-Z]/.test(tk)) return null;
       var val = Number(tk);
       if (!isFinite(val)) return null;
       num += val;
@@ -547,7 +583,7 @@
     }
     var canon = parseCanonicalLinearEq(cleaned);
     if (!canon) {
-      return { eq: cleaned, ok: false, certain: false, reason: "chưa phân tích chắc chắn được" };
+      return { eq: cleaned, ok: false, certain: true, reason: "chứa ẩn khác x, y hoặc không bậc nhất hai ẩn" };
     }
     if (Math.abs(canon.a) <= 1e-9 && Math.abs(canon.b) <= 1e-9) {
       return { eq: cleaned, ok: false, certain: true, reason: "a và b đều bằng 0" };
@@ -559,27 +595,62 @@
     return checkLinearTwoVarEq(eqStr).ok;
   }
 
+  function splitEquationsFromChunk(chunk) {
+    var t = cleanSingleEquation(chunk).replace(/^[A-E](?:[.):]\s*|\s+)/i, "");
+    var eqPositions = [];
+    for (var i = 0; i < t.length; i++) {
+      if (t[i] === "=") eqPositions.push(i);
+    }
+    if (eqPositions.length < 2) {
+      return t.indexOf("=") !== -1 ? [t] : [];
+    }
+    var out = [];
+    var start = 0;
+    for (var k = 0; k < eqPositions.length - 1; k++) {
+      var eqPos = eqPositions[k];
+      var nextEqPos = eqPositions[k + 1];
+      var between = t.slice(eqPos + 1, nextEqPos);
+      var m = between.match(/^(\s*[+-]?\d+(?:\.\d+)?)\s+(.+)$/);
+      if (m) {
+        out.push(cleanSingleEquation(t.slice(start, eqPos + 1 + m[1].length)));
+        start = eqPos + 1 + m[1].length;
+        continue;
+      }
+      var mGlued = between.match(/^(\s*[+-]?\d+(?:\.\d+)?)([+-]?\d*(?:\.\d+)?[xy].*)$/i);
+      if (mGlued) {
+        out.push(cleanSingleEquation(t.slice(start, eqPos + 1 + mGlued[1].length)));
+        start = eqPos + 1 + mGlued[1].length;
+      }
+    }
+    out.push(cleanSingleEquation(t.slice(start)));
+    return out.filter(function (item) { return item.indexOf("=") !== -1; });
+  }
+
   function extractEquationsFromText(text) {
-    var t = normalizeMathStr(text).replace(/^[A-E]\s*/i, "");
+    var t = normalizeMathStr(text);
     var blockMatch = t.match(/⟦([\s\S]*?)⟧/);
     var source = blockMatch ? blockMatch[1] : t;
+    source = source.replace(/(?:hãy chọn 1 đáp án|bắt buộc|kiểm tra kết quả)[\s\S]*$/i, "");
     var parts = source.split(SEP_RE);
     var out = [];
     for (var i = 0; i < parts.length; i++) {
       var seg = cleanSingleEquation(parts[i]);
       if (!seg || seg.indexOf("=") === -1) continue;
-      seg = seg.replace(/^.*?(?=(?:\([12III]+\)\s*)?[+-]?\d*(?:\.\d+)?[xy]|[+-]?\d*(?:\.\d+)?\s*\()/i, "").trim();
-      if (seg && seg.indexOf("=") !== -1) out.push(seg);
+      seg = seg.replace(/^.*?(?=(?:[A-E]\s*)?(?:\([12III]+\)\s*)?[+-]?\d*(?:\.\d+)?[xy]|[+-]?\d*(?:\.\d+)?\s*\()/i, "").trim();
+      var splitList = splitEquationsFromChunk(seg);
+      for (var s = 0; s < splitList.length; s++) {
+        out.push(splitList[s]);
+      }
     }
     return out;
   }
 
-  function findChoiceByLabel(choices, regexList) {
+  function findChoiceByLabel(choices, targetLabel) {
+    var target = safeStr(targetLabel).toLowerCase();
     for (var i = 0; i < choices.length; i++) {
       var txt = safeStr(choices[i].text).replace(INVISIBLE_RE, "").trim();
-      for (var r = 0; r < regexList.length; r++) {
-        if (regexList[r].test(txt)) return choices[i];
-      }
+      var m = CHOICE_TF_RE.exec(txt);
+      if (m && m[1].toLowerCase() === target) return choices[i];
     }
     return null;
   }
@@ -588,15 +659,14 @@
     if (!s || !s.questionText) return null;
     var normQ = normalizeMathStr(s.questionText);
 
-    // 1. Dạng Đúng / Sai: Hệ hai phương trình bậc nhất hai ẩn
     if (/hệ\s+(?:phương trình|pt)\s+(?:sau(?: đây)?|dưới đây)\s+có\s+(?:phải\s+)?là\s+(?:một\s+)?hệ\s+(?:gồm\s+)?(?:hai|2)\s+(?:phương trình|pt)\s+bậc nhất\s+(?:hai|2)\s+ẩn\s+(?:hay\s+)?không/i.test(normQ) && s.choices.length >= 2) {
-      var choiceTrue = findChoiceByLabel(s.choices, [/(?:^|[\s()\[\].-])đúng(?:\s*[.)]|$)/i]);
-      var choiceFalse = findChoiceByLabel(s.choices, [/(?:^|[\s()\[\].-])sai(?:\s*[.)]|$)/i]);
+      var choiceTrue = findChoiceByLabel(s.choices, "đúng");
+      var choiceFalse = findChoiceByLabel(s.choices, "sai");
       if (choiceTrue && choiceFalse) {
         var sysEqs = extractEquationsFromText(normQ);
         var checks = sysEqs.map(checkLinearTwoVarEq);
         var anyCertainBad = checks.some(function (c) { return !c.ok && c.certain; });
-        if (anyCertainBad || (sysEqs.length === 0 && hasNonLinearMark(normQ))) {
+        if (anyCertainBad) {
           return {
             type: "choice",
             choice: choiceFalse,
@@ -613,22 +683,24 @@
       }
     }
 
-    // 2. Dạng trắc nghiệm chọn hệ phương trình bậc nhất hai ẩn
-    if (/hệ.*phương trình bậc nhất hai ẩn/i.test(normQ) && s.choices.length >= 2) {
+    if (/hệ\s+nào\s+(?:sau(?: đây)?|dưới đây)\s+là\s+hệ\s+(?:gồm\s+)?(?:hai|2)\s+(?:phương trình|pt)\s+bậc nhất\s+(?:hai|2)\s+ẩn/i.test(normQ) && s.choices.length >= 2) {
+      var validHits = [];
       for (var idx = 0; idx < s.choices.length; idx++) {
         var ch = s.choices[idx];
-        var eqs = extractEquationsFromText(ch.text);
+        var eqs = splitEquationsFromChunk(ch.text);
         if (eqs.length >= 2 && eqs.every(isValidLinearTwoVarEq)) {
-          return {
-            type: "choice",
-            choice: ch,
-            reason: "[Toán 9 - Hệ PT] Hệ hợp lệ: " + eqs[0] + " và " + eqs[1] + "."
-          };
+          validHits.push({ choice: ch, eqs: eqs });
         }
+      }
+      if (validHits.length === 1) {
+        return {
+          type: "choice",
+          choice: validHits[0].choice,
+          reason: "[Toán 9 - Hệ PT] Hệ hợp lệ: " + validHits[0].eqs.join(" ; ") + "."
+        };
       }
     }
 
-    // 3. Giải hệ 2 phương trình bậc nhất hai ẩn
     var allEqs = extractEquationsFromText(normQ);
     if (allEqs.length >= 2 && /nghiệm/i.test(normQ)) {
       var c1 = parseCanonicalLinearEq(allEqs[0]);
@@ -655,7 +727,6 @@
       }
     }
 
-    // 4. Tìm giá trị còn thiếu của nghiệm (x; y)
     var eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     var pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
 
@@ -679,7 +750,6 @@
       }
     }
 
-    // 5. Đồ thị đường thẳng ax + by = c
     if (s.isGraph && eqMatch) {
       var ga = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
       var gbStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
@@ -697,7 +767,6 @@
       }
     }
 
-    // 6. Phương trình bậc nhất một ẩn
     var linOneMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d+(?:\.\d+)?)\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     if (s.inputs.length === 1 && linOneMatch && !/y/i.test(normQ)) {
       var la = linOneMatch[1] === "" || linOneMatch[1] === "+" ? 1 : linOneMatch[1] === "-" ? -1 : Number(linOneMatch[1]);
@@ -709,7 +778,6 @@
       }
     }
 
-    // 7. Căn bậc hai số học đơn giản
     var sqrtMatch = normQ.match(/√\s*\(?\s*([+-]?\d+(?:\.\d+)?)\s*\)?/);
     if (s.inputs.length === 1 && sqrtMatch && !/[xy]/i.test(normQ)) {
       var sv = Number(sqrtMatch[1]);
@@ -836,7 +904,7 @@
       var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
       if (cfg.provider === "openrouter") {
         headers["HTTP-Referer"] = "https://khanacademy.org";
-        headers["X-Title"] = "KA AI V7.0.2";
+        headers["X-Title"] = "KA AI V7.0.4";
       }
 
       postJsonXhr(endpoint, headers, JSON.stringify({
