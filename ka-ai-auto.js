@@ -37,7 +37,7 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V7.0.1</span>" +
+      "<span>KA AI V7.0.2</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
@@ -53,7 +53,7 @@
       '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
     "</div>" +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0.1.</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0.2.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
@@ -281,9 +281,9 @@
     for (var q = 0; q < visible.length; q++) {
       var qEl = visible[q];
       var qr = rectOf(qEl);
-      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 360) {
+      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 420) {
         var qt = cleanText(qEl);
-        if (qt && qt.length < 480 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
+        if (qt && qt.length < 520 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
           qParts.push(qt);
         }
       }
@@ -302,7 +302,7 @@
       }
     }
 
-    var questionText = qParts.join(" | ").slice(0, 2800);
+    var questionText = qParts.join(" | ").slice(0, 3000);
     var isGraph = Boolean(findGraphBox()) && /vẽ đường thẳng|biểu diễn|đồ thị|mặt phẳng tọa độ/i.test(questionText);
 
     var rows = isGraph ? [] : visible
@@ -404,12 +404,42 @@
 
   function hasNonLinearMark(str) {
     var s = safeStr(str).replace(/−/g, "-").replace(/\s+/g, "");
-    return /\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s);
+    if (/\/[a-zA-Z(]|√|sqrt|\|[^|]*[xy][^|]*\||\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s)) {
+      return true;
+    }
+    // Bắt tích hai biểu thức chứa biến: (x±...)(y±...), (x±...)y, x(y±...)
+    if (/\([^()]*[xy][^()]*\)\s*\([^()]*[xy][^()]*\)/i.test(s)) return true;
+    if (/\([^()]*x[^()]*\)\s*[+-]?\d*(?:\.\d+)?y/i.test(s)) return true;
+    if (/\([^()]*y[^()]*\)\s*[+-]?\d*(?:\.\d+)?x/i.test(s)) return true;
+    if (/[+-]?\d*(?:\.\d+)?x\s*\([^()]*y[^()]*\)/i.test(s)) return true;
+    if (/[+-]?\d*(?:\.\d+)?y\s*\([^()]*x[^()]*\)/i.test(s)) return true;
+    return false;
   }
 
   function evalSimpleLinearExpr(expr) {
     var s = safeStr(expr).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
     if (!s || hasNonLinearMark(s)) return null;
+
+    // Quy đồng chia hằng số dạng (...)/k hoặc số/k (k là số khác 0)
+    s = s.replace(/\(([^()]+)\)\/([+-]?\d+(?:\.\d+)?)/g, function (_, inner, divStr) {
+      var d = Number(divStr);
+      if (!isFinite(d) || Math.abs(d) < 1e-9) return "";
+      var tks = inner.match(/[+-]?[^+-]+/g) || [];
+      return tks.map(function (tk) {
+        var mx = tk.match(/^([+-]?\d*(?:\.\d+)?)x(?:\^1)?$/i);
+        if (mx) {
+          var cx = mx[1] === "" || mx[1] === "+" ? 1 : mx[1] === "-" ? -1 : Number(mx[1]);
+          return (cx / d) + "x";
+        }
+        var my = tk.match(/^([+-]?\d*(?:\.\d+)?)y(?:\^1)?$/i);
+        if (my) {
+          var cy = my[1] === "" || my[1] === "+" ? 1 : my[1] === "-" ? -1 : Number(my[1]);
+          return (cy / d) + "y";
+        }
+        var nc = Number(tk);
+        return isFinite(nc) ? String(nc / d) : "";
+      }).join("+").replace(/\+\-/g, "-");
+    });
 
     s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
       var k = kRaw === "" || kRaw === "+" ? 1 : kRaw === "-" ? -1 : Number(kRaw);
@@ -510,7 +540,7 @@
           return {
             type: "choice",
             choice: choiceFalse,
-            reason: "[Toán 9 - Hệ PT] Có dấu hiệu bậc cao/ẩn ở mẫu/căn/hệ số 0 -> Sai."
+            reason: "[Toán 9 - Hệ PT] Có dấu hiệu bậc cao/ẩn ở mẫu/căn/trị tuyệt đối/hệ số 0 -> Sai."
           };
         }
         var sysEqs = extractEquationsFromText(normQ);
@@ -747,7 +777,7 @@
       var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
       if (cfg.provider === "openrouter") {
         headers["HTTP-Referer"] = "https://khanacademy.org";
-        headers["X-Title"] = "KA AI V7.0.1";
+        headers["X-Title"] = "KA AI V7.0.2";
       }
 
       postJsonXhr(endpoint, headers, JSON.stringify({
