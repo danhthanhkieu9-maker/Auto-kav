@@ -22,7 +22,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.3 FIX D & INPUT</span>
+      <span>KA AI V6.4 MATH FIX</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -35,7 +35,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:165px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.3.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:165px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.4.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -291,7 +291,7 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = location.origin || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.3";
+      headers["X-Title"] = "KA AI V6.4";
     }
     const res = await fetchTimeout(endpoint, {
       method: "POST",
@@ -323,12 +323,12 @@
       }
 
       const modeHint = hasInput
-        ? 'Đây là câu tự luận có ô nhập. Hãy trả về {"type":"input","reason":"...","values":["giá trị số hoặc biểu thức"]}.'
+        ? 'Đây là câu tự luận có ô nhập. Lưu ý: nếu là cặp nghiệm (x; y), vị trí thứ nhất là x, vị trí thứ hai là y; phải xác định đúng biến nào đã có giá trị và biến nào cần tìm rồi giải phương trình cẩn thận. Trả về {"type":"input","reason":"...","values":["giá trị số hoặc biểu thức"]}.'
         : 'Đây là câu trắc nghiệm. Hãy trả về {"type":"choice","reason":"...","index":0,"answer":"..."}.';
 
       const prompt = [
         modeHint,
-        "Giải chính xác từng bước ngắn gọn trong 'reason', chỉ dùng số và dữ kiện có trong 'Câu hỏi', sau đó trả về DUY NHẤT 1 object JSON hợp lệ:",
+        "Giải chính xác từng bước ngắn gọn trong 'reason', kiểm tra lại phép tính trước khi chốt, sau đó trả về DUY NHẤT 1 object JSON hợp lệ:",
         `Số ô nhập: ${s1.inputs.length}`,
         `Lựa chọn:\n${s1.choices.map((x) => `[${x.index}] ${x.text}`).join("\n")}`,
         `Câu hỏi:\n${s1.questionText}`
