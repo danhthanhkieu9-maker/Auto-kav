@@ -312,18 +312,25 @@
       .filter(function (el) {
         var r = rectOf(el);
         if (r.top < 65 || r.top > window.innerHeight * 0.92) return false;
-        if (r.width < window.innerWidth * 0.55 || r.height < 36 || r.height > 210) return false;
+        if (r.height < 22 || r.height > 210) return false;
         var t = cleanText(el);
         if (!t || t.length > 300 || isNoiseText(t)) return false;
+
+        var isTrueFalseOpt = /^(?:[A-E][.):]\s*|[○◯●□☐]\s*|\(\s*\)\s*)?(đúng|sai)\.?$/i.test(t);
+        if (!isTrueFalseOpt && r.width < window.innerWidth * 0.5) return false;
+
         var hasChildRow = visible.some(function (o) {
           if (o === el || !el.contains(o)) return false;
           var or = rectOf(o);
-          return or.width >= window.innerWidth * 0.5 && or.height >= 34 && or.height < r.height - 3;
+          var ot = cleanText(o);
+          if (isTrueFalseOpt) return ot === t && or.width >= 18 && or.height >= 18;
+          return or.width >= window.innerWidth * 0.5 && or.height >= 24 && or.height < r.height - 3;
         });
         if (hasChildRow) return false;
-        return /^[A-E]\b/.test(t) || queryAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg', el).length > 0;
+
+        return isTrueFalseOpt || /^[A-E]\b/.test(t) || queryAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg', el).length > 0;
       })
-      .sort(function (a, b) { return rectOf(a).top - rectOf(b).top; });
+      .sort(function (a, b) { return rectOf(a).top - rectOf(b).top || rectOf(a).left - rectOf(b).left; });
 
     var choices = [];
     for (var c = 0; c < rows.length; c++) {
@@ -331,7 +338,7 @@
       var cr = rectOf(cEl);
       var cDup = false;
       for (var m = 0; m < choices.length; m++) {
-        if (Math.abs(choices[m].top - cr.top) < 12) {
+        if (Math.abs(choices[m].top - cr.top) < 12 && Math.abs(choices[m].left - cr.left) < 24) {
           cDup = true;
           break;
         }
@@ -343,7 +350,8 @@
           text: cleanText(cEl),
           x: Math.round(cr.left + cr.width / 2),
           y: Math.round(cr.top + cr.height / 2),
-          top: cr.top
+          top: cr.top,
+          left: cr.left
         });
       }
     }
@@ -421,7 +429,7 @@
 
   function cleanSingleEquation(eqRaw) {
     return normalizeMathStr(eqRaw)
-      .replace(/bắt buộc/gi, " ")
+      .replace(/\bbắt buộc\b/gi, " ")
       .replace(/^[\s{⎧⎨⎩⎪⟦•]+|[\s}⎫⎬⎭⎪⟧,.]+$/g, "")
       .replace(/^\((?:1|2|I|II)\)\s+(?=[^\s+\-*/^=])/, "")
       .replace(/[\s,.]+$/, "")
@@ -430,7 +438,6 @@
 
   function hasNonLinearMark(str) {
     var s = normalizeMathStr(str).replace(/\s+/g, "");
-    // Bắt bậc >= 2 cả dạng x^2, x^(2), x2, ẩn ở mẫu /a hoặc /(..., căn, trị tuyệt đối chứa biến
     if (/\/[a-zA-Z(]|√|sqrt|\|[^|]*[xy][^|]*\||\^(?:\(?\s*(?!1(?:\s*\)|$))[+-]?\d+|\s*\(\s*(?!1\s*\))[^)]*\))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s)) {
       return true;
     }
@@ -478,7 +485,7 @@
         }
         var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y(?:\^\(?1\)?)?$/i);
         if (mY) {
-          var cY = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(my[1]);
+          var cY = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(mY[1]);
           return (k * cY) + "y";
         }
         var nC = Number(tk);
@@ -528,11 +535,15 @@
 
   function checkLinearTwoVarEq(eqStr) {
     var cleaned = cleanSingleEquation(eqStr);
-    if (!cleaned || cleaned.indexOf("=") === -1 || /[<>]/.test(cleaned)) {
+    if (!cleaned || /[<>]/.test(cleaned)) {
       return { eq: cleaned, ok: false, certain: false, reason: "không phải đẳng thức hợp lệ" };
     }
     if (hasNonLinearMark(cleaned)) {
       return { eq: cleaned, ok: false, certain: true, reason: "có bậc cao / tích ẩn / ẩn ở mẫu hoặc căn" };
+    }
+    var parts = cleaned.split("=");
+    if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+      return { eq: cleaned, ok: false, certain: false, reason: "đẳng thức chưa đủ hai vế" };
     }
     var canon = parseCanonicalLinearEq(cleaned);
     if (!canon) {
@@ -557,7 +568,6 @@
     for (var i = 0; i < parts.length; i++) {
       var seg = cleanSingleEquation(parts[i]);
       if (!seg || seg.indexOf("=") === -1) continue;
-      // Bỏ phần mô tả chữ đầu dòng như "Hệ phương trình sau có phải...:"
       seg = seg.replace(/^.*?(?=(?:\([12III]+\)\s*)?[+-]?\d*(?:\.\d+)?[xy]|[+-]?\d*(?:\.\d+)?\s*\()/i, "").trim();
       if (seg && seg.indexOf("=") !== -1) out.push(seg);
     }
@@ -584,23 +594,21 @@
       var choiceFalse = findChoiceByLabel(s.choices, [/(?:^|[\s()\[\].-])sai(?:\s*[.)]|$)/i]);
       if (choiceTrue && choiceFalse) {
         var sysEqs = extractEquationsFromText(normQ);
-        if (sysEqs.length >= 2) {
-          var checks = sysEqs.map(checkLinearTwoVarEq);
-          var anyCertainBad = checks.some(function (c) { return !c.ok && c.certain; });
-          if (anyCertainBad) {
-            return {
-              type: "choice",
-              choice: choiceFalse,
-              reason: "[Toán 9 - Hệ PT] Có PT vi phạm điều kiện bậc nhất hai ẩn -> Sai."
-            };
-          }
-          if (checks.every(function (c) { return c.ok && c.certain; })) {
-            return {
-              type: "choice",
-              choice: choiceTrue,
-              reason: "[Toán 9 - Hệ PT] Cả hai PT đều bậc nhất hai ẩn -> Đúng."
-            };
-          }
+        var checks = sysEqs.map(checkLinearTwoVarEq);
+        var anyCertainBad = checks.some(function (c) { return !c.ok && c.certain; });
+        if (anyCertainBad || (sysEqs.length === 0 && hasNonLinearMark(normQ))) {
+          return {
+            type: "choice",
+            choice: choiceFalse,
+            reason: "[Toán 9 - Hệ PT] Có PT vi phạm điều kiện bậc nhất hai ẩn -> Sai."
+          };
+        }
+        if (sysEqs.length >= 2 && checks.every(function (c) { return c.ok && c.certain; })) {
+          return {
+            type: "choice",
+            choice: choiceTrue,
+            reason: "[Toán 9 - Hệ PT] Cả hai PT đều bậc nhất hai ẩn -> Đúng."
+          };
         }
       }
     }
@@ -760,7 +768,7 @@
         return true;
       } catch (_) {}
     }
-    var sampleQ = curSnap && curSnap.questionText ? safeStr(curSnap.questionText).slice(0, 140) : "";
+    var sampleQ = curSnap && curSnap.questionText ? safeStr(curSnap.questionText).slice(0, 220) : "";
     setStatus(
       "Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: " + safeStr(aiErrMsg) +
       (sampleQ ? "\nĐề quét được: " + sampleQ : "")
@@ -789,7 +797,7 @@
         } else {
           setStatus(
             "Chế độ Thuật toán chưa hỗ trợ dạng câu này.\n" +
-            "Đề quét được: " + safeStr(s1.questionText).slice(0, 140)
+            "Đề quét được: " + safeStr(s1.questionText).slice(0, 220)
           );
         }
         busy = false;
