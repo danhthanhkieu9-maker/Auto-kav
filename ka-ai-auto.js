@@ -37,7 +37,7 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V7.0 TOÁN 9</span>" +
+      "<span>KA AI V7.0.1</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
@@ -53,7 +53,7 @@
       '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
     "</div>" +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0 Toán 9.</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0.1.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
@@ -134,7 +134,7 @@
     saveCfg();
     setStatus(
       elProvider.value === "algorithm"
-        ? "Đã bật chế độ Thuật toán Toán 9 (Không dùng AI)."
+        ? "Đã bật chế độ Thuật toán (Không dùng AI)."
         : "Đã chuyển sang AI: " + elProvider.value + "."
     );
   });
@@ -193,7 +193,6 @@
       for (var i = 0; i < mathml.length; i++) {
         if (mathml[i].parentNode) mathml[i].parentNode.removeChild(mathml[i]);
       }
-      // Chuyển sup thành ^n để giữ số mũ như x^2
       var sups = queryAll("sup", clone);
       for (var s = 0; s < sups.length; s++) {
         var supTxt = safeStr(sups[s].textContent).trim();
@@ -282,15 +281,14 @@
     for (var q = 0; q < visible.length; q++) {
       var qEl = visible[q];
       var qr = rectOf(qEl);
-      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 340) {
+      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 360) {
         var qt = cleanText(qEl);
-        if (qt && qt.length < 450 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
+        if (qt && qt.length < 480 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
           qParts.push(qt);
         }
       }
     }
 
-    // Quét bổ sung các khối KaTeX nằm trong vùng đề bài (kể cả khi container lớn)
     var katexNodes = queryAll(".katex-display, .katex");
     for (var k = 0; k < katexNodes.length; k++) {
       var kn = katexNodes[k];
@@ -404,10 +402,14 @@
     return safeStr(Math.round(n * 10000) / 10000);
   }
 
+  function hasNonLinearMark(str) {
+    var s = safeStr(str).replace(/−/g, "-").replace(/\s+/g, "");
+    return /\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s);
+  }
+
   function evalSimpleLinearExpr(expr) {
     var s = safeStr(expr).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
-    if (!s) return null;
-    if (/\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s)) return null;
+    if (!s || hasNonLinearMark(s)) return null;
 
     s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
       var k = kRaw === "" || kRaw === "+" ? 1 : kRaw === "-" ? -1 : Number(kRaw);
@@ -429,7 +431,7 @@
       }).join("+").replace(/\+\-/g, "-");
     });
 
-    if (/\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s)) return null;
+    if (hasNonLinearMark(s)) return null;
     var tokens = s.match(/[+-]?[^+-]+/g) || [];
     var ax = 0, by = 0, num = 0;
     for (var i = 0; i < tokens.length; i++) {
@@ -471,7 +473,7 @@
 
   function isValidLinearTwoVarEq(eqStr) {
     var raw = safeStr(eqStr).replace(/−/g, "-").replace(/,/g, ".");
-    if (/\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(raw)) return false;
+    if (hasNonLinearMark(raw)) return false;
     var canon = parseCanonicalLinearEq(raw);
     if (!canon) return false;
     return Math.abs(canon.a) > 1e-9 || Math.abs(canon.b) > 1e-9;
@@ -504,15 +506,19 @@
       var choiceTrue = findChoiceByLabel(s.choices, [/\bđúng\b/i]);
       var choiceFalse = findChoiceByLabel(s.choices, [/\bsai\b/i]);
       if (choiceTrue && choiceFalse) {
-        var sysEqs = extractEquationsFromText(normQ);
-        if (sysEqs.length >= 2) {
-          var allValid = sysEqs.every(isValidLinearTwoVarEq);
+        if (hasNonLinearMark(normQ) || /(?:^|[^0-9.])0x\s*\+\s*0y/i.test(normQ)) {
           return {
             type: "choice",
-            choice: allValid ? choiceTrue : choiceFalse,
-            reason: allValid
-              ? "[Toán 9 - Hệ PT] Cả hai phương trình đều là bậc nhất hai ẩn -> Đúng."
-              : "[Toán 9 - Hệ PT] Chứa phương trình không phải bậc nhất hai ẩn -> Sai."
+            choice: choiceFalse,
+            reason: "[Toán 9 - Hệ PT] Có dấu hiệu bậc cao/ẩn ở mẫu/căn/hệ số 0 -> Sai."
+          };
+        }
+        var sysEqs = extractEquationsFromText(normQ);
+        if (sysEqs.length >= 2 && sysEqs.every(isValidLinearTwoVarEq)) {
+          return {
+            type: "choice",
+            choice: choiceTrue,
+            reason: "[Toán 9 - Hệ PT] Cả hai phương trình đều bậc nhất hai ẩn -> Đúng."
           };
         }
       }
@@ -533,7 +539,7 @@
       }
     }
 
-    // 3. Giải hệ 2 phương trình bậc nhất hai ẩn nếu có ô nhập hoặc trắc nghiệm nghiệm (x; y)
+    // 3. Giải hệ 2 phương trình bậc nhất hai ẩn
     var allEqs = extractEquationsFromText(normQ);
     if (allEqs.length >= 2 && /nghiệm/i.test(normQ)) {
       var c1 = parseCanonicalLinearEq(allEqs[0]);
@@ -546,21 +552,13 @@
           var sx = fmtNum(solX);
           var sy = fmtNum(solY);
           if (s.inputs.length >= 2) {
-            return {
-              type: "input",
-              values: [sx, sy],
-              reason: "[Toán 9 - Hệ PT] Nghiệm duy nhất (x; y) = (" + sx + "; " + sy + ")."
-            };
+            return { type: "input", values: [sx, sy], reason: "[Toán 9 - Hệ PT] (x; y) = (" + sx + "; " + sy + ")." };
           }
           if (s.choices.length >= 2) {
             for (var p = 0; p < s.choices.length; p++) {
               var ct = safeStr(s.choices[p].text).replace(/,/g, ".");
               if (ct.indexOf(sx) !== -1 && ct.indexOf(sy) !== -1) {
-                return {
-                  type: "choice",
-                  choice: s.choices[p],
-                  reason: "[Toán 9 - Hệ PT] Khớp nghiệm (" + sx + "; " + sy + ")."
-                };
+                return { type: "choice", choice: s.choices[p], reason: "[Toán 9 - Hệ PT] Khớp (" + sx + "; " + sy + ")." };
               }
             }
           }
@@ -568,7 +566,7 @@
       }
     }
 
-    // 4. Tìm giá trị còn thiếu của nghiệm (x; y) khi có 1 ô nhập
+    // 4. Tìm giá trị còn thiếu của nghiệm (x; y)
     var eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     var pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
 
@@ -592,7 +590,7 @@
       }
     }
 
-    // 5. Đồ thị đường thẳng ax + by = c: tìm 2 điểm nguyên đẹp
+    // 5. Đồ thị đường thẳng ax + by = c
     if (s.isGraph && eqMatch) {
       var ga = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
       var gbStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
@@ -606,15 +604,11 @@
         }
       }
       if (pts.length >= 2) {
-        return {
-          type: "graph",
-          points: pts,
-          reason: "[Toán 9 - Đồ thị] (" + pts[0].x + "; " + pts[0].y + ") và (" + pts[1].x + "; " + pts[1].y + ")."
-        };
+        return { type: "graph", points: pts, reason: "[Toán 9 - Đồ thị] (" + pts[0].x + "; " + pts[0].y + ") và (" + pts[1].x + "; " + pts[1].y + ")." };
       }
     }
 
-    // 6. Phương trình bậc nhất một ẩn ax + b = 0 (khi có 1 ô nhập)
+    // 6. Phương trình bậc nhất một ẩn
     var linOneMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d+(?:\.\d+)?)\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     if (s.inputs.length === 1 && linOneMatch && !/y/i.test(normQ)) {
       var la = linOneMatch[1] === "" || linOneMatch[1] === "+" ? 1 : linOneMatch[1] === "-" ? -1 : Number(linOneMatch[1]);
@@ -622,18 +616,18 @@
       var lc = Number(linOneMatch[3]);
       if (isFinite(la) && isFinite(lb) && isFinite(lc) && Math.abs(la) > 1e-9) {
         var xSol = fmtNum((lc - lb) / la);
-        return { type: "input", values: [xSol], reason: "[Toán 9 - PT 1 ẩn] Nghiệm x = " + xSol + "." };
+        return { type: "input", values: [xSol], reason: "[Toán 9 - PT 1 ẩn] x = " + xSol + "." };
       }
     }
 
-    // 7. Căn bậc hai / Căn bậc ba số học đơn giản khi có 1 ô nhập
+    // 7. Căn bậc hai số học đơn giản
     var sqrtMatch = normQ.match(/√\s*\(?\s*([+-]?\d+(?:\.\d+)?)\s*\)?/);
     if (s.inputs.length === 1 && sqrtMatch && !/[xy]/i.test(normQ)) {
       var sv = Number(sqrtMatch[1]);
       if (isFinite(sv) && sv >= 0) {
         var rSqrt = Math.sqrt(sv);
         if (Math.abs(rSqrt - Math.round(rSqrt)) < 1e-9) {
-          return { type: "input", values: [fmtNum(rSqrt)], reason: "[Toán 9 - Căn thức] Căn bậc hai số học của " + sv + " là " + fmtNum(rSqrt) + "." };
+          return { type: "input", values: [fmtNum(rSqrt)], reason: "[Toán 9 - Căn thức] " + fmtNum(rSqrt) + "." };
         }
       }
     }
@@ -737,7 +731,7 @@
       var math9Guide =
         "Bạn là gia sư Toán lớp 9 (chương trình KNTT/CTST/CD): hệ PT & BPT bậc nhất một/hai ẩn, căn bậc hai/căn bậc ba, " +
         "hệ thức lượng tam giác vuông, đường tròn & góc nội tiếp/tứ giác nội tiếp, hàm số y=ax^2, PT bậc hai & định lí Viète, " +
-        "thống kê/xác suất, hình trụ/nón/cầu. Lưu ý: nếu là câu Đúng/Sai về hệ PT bậc nhất hai ẩn, chỉ Đúng khi TẤT CẢ PT đều bậc nhất hai ẩn (không mũ >=2, không ẩn ở mẫu/căn, không 0x+0y).";
+        "thống kê/xác suất, hình trụ/nón/cầu. Lưu ý: nếu là câu Đúng/Sai về hệ PT bậc nhất hai ẩn, chỉ Đúng khi TẤT CẢ PT đều bậc nhất hai ẩn.";
 
       var prompt = [
         math9Guide,
@@ -753,7 +747,7 @@
       var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
       if (cfg.provider === "openrouter") {
         headers["HTTP-Referer"] = "https://khanacademy.org";
-        headers["X-Title"] = "KA AI V7.0";
+        headers["X-Title"] = "KA AI V7.0.1";
       }
 
       postJsonXhr(endpoint, headers, JSON.stringify({
