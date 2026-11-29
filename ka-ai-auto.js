@@ -12,7 +12,7 @@
     "top:60px",
     "right:8px",
     "z-index:2147483647",
-    "width:235px",
+    "width:240px",
     "background:#0f172a",
     "color:#f8fafc",
     "border:2px solid #38bdf8",
@@ -25,12 +25,12 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI SCAN V4</span>
+      <span>KA AI SCAN V5</span>
       <button id="ka-ai-hide" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <input id="ka-ai-key" type="password" placeholder="Dán Gemini API Key..." value="${apiKey}" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-ai-start" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-ai-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:150px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V4. Tải lại trang rồi bấm Bắt đầu.</div>
+    <div id="ka-ai-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:160px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V5. Tải lại trang rồi bấm Bắt đầu.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -49,7 +49,7 @@
     localStorage.setItem(STORAGE_KEY, apiKey);
   };
 
-  function cleanMathText(el) {
+  function getText(el) {
     if (!el) return "";
     const clone = el.cloneNode(true);
     clone.querySelectorAll(".katex-mathml").forEach((n) => n.remove());
@@ -63,8 +63,8 @@
     const rect = el.getBoundingClientRect();
     const st = getComputedStyle(el);
     return (
-      rect.width >= 30 &&
-      rect.height >= 24 &&
+      rect.width >= 20 &&
+      rect.height >= 20 &&
       st.display !== "none" &&
       st.visibility !== "hidden" &&
       parseFloat(st.opacity) > 0 &&
@@ -73,86 +73,95 @@
   }
 
   function scanScreen() {
-    const root = document.querySelector("main") || document.body;
-    const questionText = cleanMathText(root).slice(0, 2500);
+    const allEls = Array.from(document.querySelectorAll("body *")).filter(isVisible);
 
-    // Tìm các hàng lựa chọn nằm trong vùng câu hỏi (trên phần "Nội dung liên quan")
-    const relatedHeading = Array.from(root.querySelectorAll("h2, h3, div, p")).find((el) =>
-      /nội dung liên quan/i.test((el.innerText || "").trim())
+    // Tìm mốc giới hạn vùng bài tập (trên "Nội dung liên quan" và trên thanh dưới cùng)
+    const relatedEl = allEls.find((el) =>
+      /nội dung liên quan/i.test((el.innerText || "").trim()) &&
+      el.getBoundingClientRect().height < 80
     );
-    const maxBottom = relatedHeading
-      ? relatedHeading.getBoundingClientRect().top
-      : window.innerHeight * 0.85;
+    const bottomBar = allEls.find((el) =>
+      /kiểm tra kết quả|bỏ qua/i.test((el.innerText || "").trim()) &&
+      el.getBoundingClientRect().top > window.innerHeight * 0.75
+    );
 
-    let rows = Array.from(
-      root.querySelectorAll(
-        'button[role="radio"], button[role="checkbox"], [role="radio"], [role="checkbox"], li, button, label, div'
-      )
-    ).filter((el) => {
-      if (!isVisible(el)) return false;
+    const minTop = 55;
+    const maxBottom = Math.min(
+      relatedEl ? relatedEl.getBoundingClientRect().top : window.innerHeight,
+      bottomBar ? bottomBar.getBoundingClientRect().top : window.innerHeight
+    );
+
+    // Lấy toàn bộ text trong vùng câu hỏi/bài tập để gửi AI đọc đề
+    const questionText = allEls
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= minTop && r.top < maxBottom && r.height >= 16 && r.height < 140;
+      })
+      .map((el) => getText(el))
+      .filter((t, i, arr) => t && t.length < 300 && arr.indexOf(t) === i)
+      .join(" | ")
+      .slice(0, 2500);
+
+    // Tìm các hàng đáp án (thường rộng gần hết khung bài, cao khoảng 36–140px, nằm xếp chồng theo chiều dọc)
+    const rowCandidates = allEls.filter((el) => {
       const r = el.getBoundingClientRect();
-      if (r.top < 80 || r.bottom > maxBottom) return false;
-      if (r.width < 150 || r.height < 36 || r.height > 170) return false;
+      if (r.top < minTop || r.bottom > maxBottom + 10) return false;
+      if (r.width < window.innerWidth * 0.65 || r.height < 36 || r.height > 150) return false;
 
-      const txt = cleanMathText(el);
+      const txt = getText(el);
       if (!txt || txt.length > 220) return false;
-      if (/^(bỏ qua|kiểm tra kết quả|tiếp theo|ẩn|bắt đầu|đưa phương trình|hãy chọn 1 đáp án)/i.test(txt)) {
+      if (/^(bỏ qua|kiểm tra kết quả|tiếp theo|ẩn|bắt đầu|hãy chọn 1 đáp án)/i.test(txt)) {
         return false;
       }
 
-      // Phải có dấu hiệu là 1 hàng đáp án (có chữ cái A/B/C/D đầu hoặc công thức/katex)
-      const looksLikeOption =
-        /^[A-E]\b/.test(txt) ||
-        Boolean(el.querySelector(".katex, svg, [role='radio'], [role='checkbox']"));
-      if (!looksLikeOption) return false;
-
-      // Không lấy thẻ cha bọc nhiều hàng đáp án cùng lúc
-      const hasMultipleOptionChildren =
-        Array.from(el.children).filter((ch) => {
-          const cr = ch.getBoundingClientRect();
-          return cr.height >= 34 && cr.height < r.height - 6;
-        }).length >= 2;
-
-      return !hasMultipleOptionChildren;
-    });
-
-    // Loại bỏ phần tử bọc trực tiếp trùng kích thước/nội dung với phần tử con
-    rows = rows.filter((el, idx) => {
-      const r = el.getBoundingClientRect();
-      const t = cleanMathText(el);
-      return !rows.some((other, oIdx) => {
-        if (idx === oIdx) return false;
+      // Loại trừ các hàng nằm bên trong nhau (chỉ giữ cấp hàng gọn nhất)
+      const hasSmallerRowInside = allEls.some((other) => {
+        if (other === el || !el.contains(other)) return false;
         const or = other.getBoundingClientRect();
-        const ot = cleanMathText(other);
-        const sameBox =
-          Math.abs(r.top - or.top) < 8 &&
-          Math.abs(r.height - or.height) < 8 &&
-          Math.abs(r.width - or.width) < 20;
-        if (sameBox && ot === t) return oIdx > idx;
-        return other.contains(el) && Math.abs(r.height - or.height) < 10;
+        return (
+          or.width >= window.innerWidth * 0.55 &&
+          or.height >= 34 &&
+          or.height < r.height - 4
+        );
       });
+      if (hasSmallerRowInside) return false;
+
+      // Hàng đáp án thường có chữ cái A/B/C/D, thẻ radio/checkbox, hoặc công thức/ký hiệu bên trong
+      return (
+        /^[A-E]\b/.test(txt) ||
+        Boolean(el.querySelector('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg'))
+      );
     });
 
-    const choices = rows
-      .map((el) => {
+    // Khử trùng nếu hai phần tử bọc cùng một hàng ở cùng tọa độ top
+    const dedupedRows = [];
+    rowCandidates
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      .forEach((el) => {
         const r = el.getBoundingClientRect();
-        return {
-          el,
-          text: cleanMathText(el),
-          x: Math.round(r.left + r.width / 2),
-          y: Math.round(r.top + r.height / 2),
-          top: r.top
-        };
-      })
-      .sort((a, b) => a.top - b.top)
-      .map((item, idx) => ({ ...item, index: idx }));
+        const exists = dedupedRows.some((prev) => {
+          const pr = prev.getBoundingClientRect();
+          return Math.abs(pr.top - r.top) < 12 && Math.abs(pr.height - r.height) < 12;
+        });
+        if (!exists) dedupedRows.push(el);
+      });
 
-    const inputs = Array.from(
-      root.querySelectorAll(
-        'input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]'
+    const choices = dedupedRows.map((el, idx) => {
+      const r = el.getBoundingClientRect();
+      return {
+        index: idx,
+        el,
+        text: getText(el),
+        x: Math.round(r.left + r.width / 2),
+        y: Math.round(r.top + r.height / 2),
+        top: r.top
+      };
+    });
+
+    const inputs = allEls
+      .filter((el) =>
+        el.matches('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]')
       )
-    )
-      .filter((el) => isVisible(el))
       .map((el, idx) => {
         const r = el.getBoundingClientRect();
         return {
@@ -173,7 +182,11 @@
     const r = el ? el.getBoundingClientRect() : null;
     const cx = r ? Math.round(r.left + r.width / 2) : x;
     const cy = r ? Math.round(r.top + r.height / 2) : y;
-    const target = document.elementFromPoint(cx, cy) || el;
+
+    // Ưu tiên bấm vào nút/input/radio bên trong nếu có, không thì bấm vào điểm trung tâm hàng
+    const innerBtn = el && el.querySelector ? el.querySelector('button, [role="radio"], [role="checkbox"], input, label') : null;
+    const target = innerBtn || document.elementFromPoint(cx, cy) || el;
+
     const opts = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
     if (window.PointerEvent) {
       target.dispatchEvent(new PointerEvent("pointerdown", opts));
@@ -242,8 +255,8 @@
       const s1 = scanScreen();
       if (!s1.choices.length && !s1.inputs.length) {
         statusBox.textContent =
-          "Quét được 0 lựa chọn, 0 ô nhập.\nĐoạn chữ đọc được:\n" +
-          (s1.questionText || "(trống)").slice(0, 180);
+          "0 lựa chọn, 0 ô nhập.\nĐề đọc được:\n" +
+          (s1.questionText || "(trống)").slice(0, 160);
         return;
       }
 
