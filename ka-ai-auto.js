@@ -1,125 +1,176 @@
 (function () {
-  const OLD = document.getElementById("ka-ai-panel-v6");
-  if (OLD) OLD.remove();
+  var OLD = document.getElementById("ka-ai-panel-v6");
+  if (OLD && OLD.parentNode) OLD.parentNode.removeChild(OLD);
 
-  const STORAGE_KEY = "KA_AI_CONFIG_V1";
-  const DEFAULT_CFG = {
+  var STORAGE_KEY = "KA_AI_CONFIG_V1";
+  var DEFAULT_CFG = {
     provider: "openrouter",
     apiKey: "",
     baseUrl: "https://openrouter.ai/api/v1",
     model: "openrouter/free"
   };
 
-  let cfg = Object.assign({}, DEFAULT_CFG);
+  var cfg = {
+    provider: DEFAULT_CFG.provider,
+    apiKey: DEFAULT_CFG.apiKey,
+    baseUrl: DEFAULT_CFG.baseUrl,
+    model: DEFAULT_CFG.model
+  };
+
   try {
-    const rawCfg = localStorage.getItem(STORAGE_KEY);
-    if (rawCfg) cfg = Object.assign({}, DEFAULT_CFG, JSON.parse(rawCfg));
+    var rawCfg = window.localStorage ? window.localStorage.getItem(STORAGE_KEY) : "";
+    if (rawCfg) {
+      var parsedCfg = JSON.parse(rawCfg);
+      if (parsedCfg && typeof parsedCfg === "object") {
+        if (parsedCfg.provider) cfg.provider = String(parsedCfg.provider);
+        if (typeof parsedCfg.apiKey === "string") cfg.apiKey = parsedCfg.apiKey;
+        if (typeof parsedCfg.baseUrl === "string") cfg.baseUrl = parsedCfg.baseUrl;
+        if (typeof parsedCfg.model === "string") cfg.model = parsedCfg.model;
+      }
+    }
   } catch (_) {}
 
-  const panel = document.createElement("div");
+  var panel = document.createElement("div");
   panel.id = "ka-ai-panel-v6";
   panel.style.cssText =
     "position:fixed;top:60px;right:8px;z-index:2147483647;width:255px;background:#0f172a;color:#f8fafc;border:2px solid #38bdf8;border-radius:10px;padding:8px;font-family:sans-serif;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,0.65)";
 
-  panel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.8.5</span>
-      <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
-    </div>
-    <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
-      <option value="openrouter">OpenRouter</option>
-      <option value="groq">Groq (OpenAI API)</option>
-      <option value="gemini">Gemini</option>
-      <option value="openai">OpenAI / Custom</option>
-    </select>
-    <input id="ka-v6-base" type="text" placeholder="Base URL" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;margin-bottom:5px;font-size:11px;" />
-    <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
-    <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
-    <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.5.</div>
-  `;
+  panel.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
+      "<span>KA AI V6.8.6</span>" +
+      '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
+    "</div>" +
+    '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
+      '<option value="openrouter">OpenRouter</option>' +
+      '<option value="groq">Groq (OpenAI API)</option>' +
+      '<option value="gemini">Gemini</option>' +
+      '<option value="openai">OpenAI / Custom</option>' +
+    "</select>" +
+    '<input id="ka-v6-base" type="text" placeholder="Base URL" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;margin-bottom:5px;font-size:11px;" />' +
+    '<input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />' +
+    '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
+    '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.6.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
-  const elProvider = document.getElementById("ka-v6-provider");
-  const elBase = document.getElementById("ka-v6-base");
-  const elModel = document.getElementById("ka-v6-model");
-  const elKey = document.getElementById("ka-v6-key");
-  const elStart = document.getElementById("ka-v6-start");
-  const elStatus = document.getElementById("ka-v6-status");
-  const elHide = document.getElementById("ka-v6-hide");
+  var elProvider = document.getElementById("ka-v6-provider");
+  var elBase = document.getElementById("ka-v6-base");
+  var elModel = document.getElementById("ka-v6-model");
+  var elKey = document.getElementById("ka-v6-key");
+  var elStart = document.getElementById("ka-v6-start");
+  var elStatus = document.getElementById("ka-v6-status");
+  var elHide = document.getElementById("ka-v6-hide");
 
-  const PRESETS = {
+  var PRESETS = {
     openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" },
     groq: { baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
     gemini: { baseUrl: "https://generativelanguage.googleapis.com", model: "gemini-2.5-flash" },
     openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" }
   };
 
+  function safeStr(v) {
+    if (v === null || v === undefined) return "";
+    try { return String(v); } catch (_) { return ""; }
+  }
+
+  function toArr(nodeList) {
+    var out = [];
+    if (!nodeList) return out;
+    for (var i = 0; i < nodeList.length; i++) out.push(nodeList[i]);
+    return out;
+  }
+
+  function queryAll(sel, root) {
+    var ctx = root || document;
+    try {
+      return toArr(ctx.querySelectorAll(sel));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function rectOf(el) {
+    try {
+      return el.getBoundingClientRect();
+    } catch (_) {
+      return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+    }
+  }
+
+  function styleOf(el) {
+    try {
+      return window.getComputedStyle(el);
+    } catch (_) {
+      return { display: "block", visibility: "visible", opacity: "1" };
+    }
+  }
+
   elProvider.value = PRESETS[cfg.provider] ? cfg.provider : "openrouter";
-  elBase.value = String(cfg.baseUrl || "").replace(/[\[\]()]/g, "");
-  elModel.value = String(cfg.model || "");
-  elKey.value = String(cfg.apiKey || "");
+  elBase.value = safeStr(cfg.baseUrl).replace(/[\[\]()]/g, "");
+  elModel.value = safeStr(cfg.model);
+  elKey.value = safeStr(cfg.apiKey);
 
   function setStatus(msg) {
-    elStatus.textContent = String(msg);
+    if (elStatus) elStatus.textContent = safeStr(msg);
   }
 
   function saveCfg() {
-    cfg = {
-      provider: elProvider.value,
-      baseUrl: String(elBase.value || "").trim().replace(/[\[\]()]/g, ""),
-      model: String(elModel.value || "").trim(),
-      apiKey: String(elKey.value || "").trim()
-    };
+    cfg.provider = safeStr(elProvider.value) || "openrouter";
+    cfg.baseUrl = safeStr(elBase.value).trim().replace(/[\[\]()]/g, "");
+    cfg.model = safeStr(elModel.value).trim();
+    cfg.apiKey = safeStr(elKey.value).trim();
     elBase.value = cfg.baseUrl;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      if (window.localStorage) {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      }
     } catch (_) {}
   }
 
-  elProvider.addEventListener("change", () => {
-    const p = PRESETS[elProvider.value];
+  elProvider.addEventListener("change", function () {
+    var p = PRESETS[elProvider.value];
     if (p) {
       elBase.value = p.baseUrl;
-      if (!String(elModel.value || "").trim()) elModel.value = p.model;
+      if (!safeStr(elModel.value).trim()) elModel.value = p.model;
     }
     saveCfg();
   });
 
-  [elBase, elModel, elKey].forEach((inp) => {
+  [elBase, elModel, elKey].forEach(function (inp) {
     inp.addEventListener("change", saveCfg);
     inp.addEventListener("blur", saveCfg);
   });
 
-  elHide.addEventListener("click", () => {
+  elHide.addEventListener("click", function () {
     panel.style.display = "none";
   });
 
-  function postJsonXhr(url, headers, payloadStr, ms = 25000) {
-    return new Promise((resolve, reject) => {
-      let xhr;
+  function postJsonXhr(url, headers, payloadStr, ms) {
+    var timeoutMs = ms || 25000;
+    return new Promise(function (resolve, reject) {
+      var xhr;
       try {
         xhr = new XMLHttpRequest();
         xhr.open("POST", url, true);
-        xhr.timeout = ms;
+        xhr.timeout = timeoutMs;
       } catch (initErr) {
-        reject(new Error("XHR init: " + (initErr && initErr.message ? initErr.message : String(initErr))));
+        reject(new Error("XHR init: " + safeStr(initErr && initErr.message ? initErr.message : initErr)));
         return;
       }
 
-      const hKeys = Object.keys(headers || {});
-      for (let i = 0; i < hKeys.length; i++) {
-        const k = hKeys[i];
+      var hKeys = Object.keys(headers || {});
+      for (var i = 0; i < hKeys.length; i++) {
+        var k = hKeys[i];
         try { xhr.setRequestHeader(k, headers[k]); } catch (_) {}
       }
 
       xhr.onload = function () {
-        resolve({
-          ok: xhr.status >= 200 && xhr.status < 300,
-          status: xhr.status,
-          text: String(xhr.responseText || "")
-        });
+        var st = 0;
+        var txt = "";
+        try { st = xhr.status; } catch (_) {}
+        try { txt = safeStr(xhr.responseText); } catch (_) {}
+        resolve({ ok: st >= 200 && st < 300, status: st, text: txt });
       };
       xhr.onerror = function () {
         reject(new Error("Lỗi kết nối mạng"));
@@ -129,140 +180,183 @@
       };
 
       try {
-        xhr.send(payloadStr);
+        xhr.send(safeStr(payloadStr));
       } catch (sendErr) {
-        reject(new Error("XHR send: " + (sendErr && sendErr.message ? sendErr.message : String(sendErr))));
+        reject(new Error("XHR send: " + safeStr(sendErr && sendErr.message ? sendErr.message : sendErr)));
       }
     });
   }
 
   function cleanText(el) {
     if (!el) return "";
-    const clone = el.cloneNode(true);
-    clone.querySelectorAll(".katex-mathml").forEach((n) => n.remove());
-    return String(clone.innerText || clone.textContent || "").replace(/\s+/g, " ").trim();
+    try {
+      var clone = el.cloneNode(true);
+      var mathml = queryAll(".katex-mathml", clone);
+      for (var i = 0; i < mathml.length; i++) {
+        if (mathml[i].parentNode) mathml[i].parentNode.removeChild(mathml[i]);
+      }
+      var raw = "";
+      try { raw = clone.innerText; } catch (_) {}
+      if (!raw) {
+        try { raw = clone.textContent; } catch (_) {}
+      }
+      return safeStr(raw).replace(/\s+/g, " ").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function isNoiseText(t) {
+    var s = safeStr(t).trim();
+    if (!s) return true;
+    if (/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố|hãy chọn 1 đáp án:?)$/i.test(s)) return true;
+    if (/tuần liên tiếp có kỹ năng mới|đạt cấp độ thành thạo/i.test(s)) return true;
+    if (/^cấp độ\s*\d+\s*\d+\s*\/\s*\d+\s*kỹ năng$/i.test(s)) return true;
+    return false;
   }
 
   function findGraphBox() {
-    const svgs = Array.from(document.querySelectorAll("svg")).filter((svg) => {
+    var svgs = queryAll("svg").filter(function (svg) {
       if (panel.contains(svg)) return false;
-      const r = svg.getBoundingClientRect();
+      var r = rectOf(svg);
       return r.width >= 180 && r.height >= 180 && r.top > 50 && r.top < window.innerHeight * 0.9;
     });
     if (!svgs.length) return null;
-    svgs.sort((a, b) => {
-      const ra = a.getBoundingClientRect();
-      const rb = b.getBoundingClientRect();
+    svgs.sort(function (a, b) {
+      var ra = rectOf(a);
+      var rb = rectOf(b);
       return (rb.width * rb.height) - (ra.width * ra.height);
     });
-    return { svg: svgs[0], rect: svgs[0].getBoundingClientRect() };
+    return { svg: svgs[0], rect: rectOf(svgs[0]) };
   }
 
   function scan() {
-    const visible = Array.from(document.querySelectorAll("body *")).filter((el) => {
+    var visible = queryAll("body *").filter(function (el) {
       if (panel.contains(el)) return false;
-      const r = el.getBoundingClientRect();
-      const s = getComputedStyle(el);
-      return r.width >= 16 && r.height >= 16 && s.display !== "none" && s.visibility !== "hidden" && parseFloat(s.opacity) > 0;
+      var r = rectOf(el);
+      var st = styleOf(el);
+      var op = parseFloat(st.opacity);
+      return r.width >= 16 && r.height >= 16 && st.display !== "none" && st.visibility !== "hidden" && (isNaN(op) || op > 0);
     });
 
-    const inputs = visible
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
+    var inputs = visible
+      .filter(function (el) {
+        var r = rectOf(el);
         if (r.top < 55 || r.top > window.innerHeight * 0.9) return false;
-        if (el.matches('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]')) {
-          return true;
-        }
-        const role = String(el.getAttribute("role") || "").toLowerCase();
-        const aria = String(el.getAttribute("aria-label") || "").toLowerCase();
+        try {
+          if (el.matches('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, [contenteditable="true"]')) {
+            return true;
+          }
+        } catch (_) {}
+        var role = safeStr(el.getAttribute && el.getAttribute("role")).toLowerCase();
+        var aria = safeStr(el.getAttribute && el.getAttribute("aria-label")).toLowerCase();
         return (role === "textbox" || role === "spinbutton" || /answer|input|đáp án|nhập/i.test(aria)) && r.width >= 24 && r.height >= 20 && r.height <= 90;
       })
-      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+      .sort(function (a, b) {
+        var ra = rectOf(a);
+        var rb = rectOf(b);
+        return ra.top - rb.top || ra.left - rb.left;
+      });
 
-    const uniqueInputs = [];
-    inputs.forEach((el) => {
-      const r = el.getBoundingClientRect();
-      const dup = uniqueInputs.some((u) => Math.abs(u.x - (r.left + r.width / 2)) < 12 && Math.abs(u.y - (r.top + r.height / 2)) < 12);
-      if (!dup) {
-        uniqueInputs.push({
-          index: uniqueInputs.length,
-          el,
-          x: Math.round(r.left + r.width / 2),
-          y: Math.round(r.top + r.height / 2)
-        });
+    var uniqueInputs = [];
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      var r = rectOf(el);
+      var cx = Math.round(r.left + r.width / 2);
+      var cy = Math.round(r.top + r.height / 2);
+      var dup = false;
+      for (var u = 0; u < uniqueInputs.length; u++) {
+        if (Math.abs(uniqueInputs[u].x - cx) < 12 && Math.abs(uniqueInputs[u].y - cy) < 12) {
+          dup = true;
+          break;
+        }
       }
-    });
+      if (!dup) {
+        uniqueInputs.push({ index: uniqueInputs.length, el: el, x: cx, y: cy });
+      }
+    }
 
-    const questionText = visible
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.top >= 65 && r.top < window.innerHeight * 0.85 && r.height >= 16 && r.height < 180;
-      })
-      .map(cleanText)
-      .filter((t, i, a) => t && t.length < 320 && !/^(nội dung liên quan|gợi ý|kiểm tra kết quả|kiểm tra lại|bỏ qua|thông báo sự cố|hãy chọn 1 đáp án:?)$/i.test(t) && a.indexOf(t) === i)
-      .join(" | ")
-      .slice(0, 2600);
+    var qParts = [];
+    for (var q = 0; q < visible.length; q++) {
+      var qEl = visible[q];
+      var qr = rectOf(qEl);
+      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 180) {
+        var qt = cleanText(qEl);
+        if (qt && qt.length < 320 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
+          qParts.push(qt);
+        }
+      }
+    }
+    var questionText = qParts.join(" | ").slice(0, 2600);
 
-    const isGraph = Boolean(findGraphBox()) && /vẽ đường thẳng|biểu diễn|đồ thị|mặt phẳng tọa độ/i.test(questionText);
+    var isGraph = Boolean(findGraphBox()) && /vẽ đường thẳng|biểu diễn|đồ thị|mặt phẳng tọa độ/i.test(questionText);
 
-    const rows = isGraph ? [] : visible
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
+    var rows = isGraph ? [] : visible
+      .filter(function (el) {
+        var r = rectOf(el);
         if (r.top < 65 || r.top > window.innerHeight * 0.92) return false;
         if (r.width < window.innerWidth * 0.55 || r.height < 36 || r.height > 210) return false;
-        const t = cleanText(el);
-        if (!t || t.length > 300) return false;
-        if (/^(bỏ qua|kiểm tra kết quả|kiểm tra lại|gợi ý|tiếp theo|ẩn|bắt đầu|nội dung liên quan|thông báo sự cố)/i.test(t)) return false;
-        const hasChildRow = visible.some((o) => {
+        var t = cleanText(el);
+        if (!t || t.length > 300 || isNoiseText(t)) return false;
+        var hasChildRow = visible.some(function (o) {
           if (o === el || !el.contains(o)) return false;
-          const or = o.getBoundingClientRect();
+          var or = rectOf(o);
           return or.width >= window.innerWidth * 0.5 && or.height >= 34 && or.height < r.height - 3;
         });
         if (hasChildRow) return false;
-        return /^[A-E]\b/.test(t) || Boolean(el.querySelector('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg'));
+        return /^[A-E]\b/.test(t) || queryAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"], .katex, svg', el).length > 0;
       })
-      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      .sort(function (a, b) {
+        return rectOf(a).top - rectOf(b).top;
+      });
 
-    const choices = [];
-    rows.forEach((el) => {
-      const r = el.getBoundingClientRect();
-      const dup = choices.some((c) => Math.abs(c.top - r.top) < 12);
-      if (!dup) {
+    var choices = [];
+    for (var c = 0; c < rows.length; c++) {
+      var cEl = rows[c];
+      var cr = rectOf(cEl);
+      var cDup = false;
+      for (var k = 0; k < choices.length; k++) {
+        if (Math.abs(choices[k].top - cr.top) < 12) {
+          cDup = true;
+          break;
+        }
+      }
+      if (!cDup) {
         choices.push({
           index: choices.length,
-          el,
-          text: cleanText(el),
-          x: Math.round(r.left + r.width / 2),
-          y: Math.round(r.top + r.height / 2),
-          top: r.top
+          el: cEl,
+          text: cleanText(cEl),
+          x: Math.round(cr.left + cr.width / 2),
+          y: Math.round(cr.top + cr.height / 2),
+          top: cr.top
         });
       }
-    });
+    }
 
-    return { questionText, choices, inputs: uniqueInputs, isGraph };
+    return { questionText: questionText, choices: choices, inputs: uniqueInputs, isGraph: isGraph };
   }
 
   function clickEl(el, x, y) {
     if (el && el.scrollIntoView) {
       try { el.scrollIntoView({ behavior: "instant", block: "center" }); } catch (_) {}
     }
-    const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-    const cx = r ? Math.round(r.left + r.width / 2) : x;
-    const cy = r ? Math.round(r.top + r.height / 2) : y;
-    const inner = el && el.querySelector ? el.querySelector('button, [role="radio"], [role="checkbox"], input, textarea, [contenteditable="true"], label') : null;
-    const target = inner || document.elementFromPoint(cx, cy) || el;
+    var r = el ? rectOf(el) : null;
+    var cx = r ? Math.round(r.left + r.width / 2) : x;
+    var cy = r ? Math.round(r.top + r.height / 2) : y;
+    var inner = el ? queryAll('button, [role="radio"], [role="checkbox"], input, textarea, [contenteditable="true"], label', el)[0] : null;
+    var target = inner || (document.elementFromPoint ? document.elementFromPoint(cx, cy) : null) || el;
     if (!target) return { x: cx, y: cy };
-    const ev = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
+    var ev = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
     try {
-      if (typeof PointerEvent === "function") {
-        target.dispatchEvent(new PointerEvent("pointerdown", ev));
-        target.dispatchEvent(new PointerEvent("pointerup", ev));
+      if (typeof window.PointerEvent === "function") {
+        target.dispatchEvent(new window.PointerEvent("pointerdown", ev));
+        target.dispatchEvent(new window.PointerEvent("pointerup", ev));
       }
     } catch (_) {}
     try {
-      target.dispatchEvent(new MouseEvent("mousedown", ev));
-      target.dispatchEvent(new MouseEvent("mouseup", ev));
-      target.dispatchEvent(new MouseEvent("click", ev));
+      target.dispatchEvent(new window.MouseEvent("mousedown", ev));
+      target.dispatchEvent(new window.MouseEvent("mouseup", ev));
+      target.dispatchEvent(new window.MouseEvent("click", ev));
     } catch (_) {}
     if (typeof target.click === "function") {
       try { HTMLElement.prototype.click.call(target); } catch (_) {
@@ -273,16 +367,16 @@
   }
 
   function fillEl(el, val) {
-    const target = el.matches('input, textarea, [contenteditable="true"]')
-      ? el
-      : (el.querySelector && el.querySelector('input, textarea, [contenteditable="true"]')) || el;
+    var isInp = false;
+    try { isInp = el.matches('input, textarea, [contenteditable="true"]'); } catch (_) {}
+    var target = isInp ? el : (queryAll('input, textarea, [contenteditable="true"]', el)[0] || el);
     try { target.focus(); } catch (_) {}
-    const str = String(val);
+    var str = safeStr(val);
     if (target.isContentEditable) {
       target.textContent = str;
     } else {
-      const proto = target.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const desc = Object.getOwnPropertyDescriptor(proto, "value");
+      var proto = target.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, "value");
       if (desc && typeof desc.set === "function") desc.set.call(target, str);
       else target.value = str;
     }
@@ -291,29 +385,26 @@
   }
 
   function parseLinearEq(str) {
-    const norm = String(str || "")
-      .replace(/−/g, "-")
-      .replace(/\s+/g, "")
-      .replace(/,/g, ".");
-    const m = norm.match(/([+-]?\d*(?:\.\d+)?)x([+-]\d*(?:\.\d+)?)y=([+-]?\d+(?:\.\d+)?)/i);
+    var norm = safeStr(str).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
+    var m = norm.match(/([+-]?\d*(?:\.\d+)?)x([+-]\d*(?:\.\d+)?)y=([+-]?\d+(?:\.\d+)?)/i);
     if (!m) return null;
-    const parseCoeff = (s) => {
+    var parseCoeff = function (s) {
       if (!s || s === "+") return 1;
       if (s === "-") return -1;
-      const n = Number(s);
-      return Number.isFinite(n) ? n : NaN;
+      var n = Number(s);
+      return isFinite(n) ? n : NaN;
     };
-    const a = parseCoeff(m[1]);
-    const b = parseCoeff(m[2]);
-    const c = Number(m[3]);
-    if (![a, b, c].every(Number.isFinite)) return null;
-    return { a, b, c };
+    var a = parseCoeff(m[1]);
+    var b = parseCoeff(m[2]);
+    var c = Number(m[3]);
+    if (!isFinite(a) || !isFinite(b) || !isFinite(c)) return null;
+    return { a: a, b: b, c: c };
   }
 
   function isValidLinearTwoVar(eqStr) {
-    const s = String(eqStr || "").replace(/−/g, "-").replace(/\s+/g, "");
+    var s = safeStr(eqStr).replace(/−/g, "-").replace(/\s+/g, "");
     if (/\/x|\/y|√|sqrt|\^2|x\^|y\^|xy/i.test(s)) return false;
-    const eq = parseLinearEq(s);
+    var eq = parseLinearEq(s);
     if (!eq) return false;
     return Math.abs(eq.a) > 1e-9 || Math.abs(eq.b) > 1e-9;
   }
@@ -321,20 +412,13 @@
   function solveByAlgorithm(s) {
     if (!s || !s.questionText) return null;
 
-    if (/tuần liên tiếp có kỹ năng mới|cấp độ\s*\d+/i.test(s.questionText) && !s.choices.length && !s.inputs.length) {
-      return {
-        type: "info",
-        reason: "Đây là màn hình thông báo/tiến độ của Khan Academy, không có câu hỏi để giải."
-      };
-    }
-
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
-      for (let idx = 0; idx < s.choices.length; idx++) {
-        const ch = s.choices[idx];
-        const cleaned = String(ch.text || "").replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
-        const eqs = [];
-        for (let i = 0; i < cleaned.length; i++) {
-          const matchEq = cleaned.slice(i).match(/^([+-]?\d*(?:\.\d+)?x[+-]\d*(?:\.\d+)?y=[+-]?\d+(?:\.\d+)?)/i);
+      for (var idx = 0; idx < s.choices.length; idx++) {
+        var ch = s.choices[idx];
+        var cleaned = safeStr(ch.text).replace(/^[A-E]\s*/i, "").replace(/,/g, ".");
+        var eqs = [];
+        for (var i = 0; i < cleaned.length; i++) {
+          var matchEq = cleaned.slice(i).match(/^([+-]?\d*(?:\.\d+)?x[+-]\d*(?:\.\d+)?y=[+-]?\d+(?:\.\d+)?)/i);
           if (matchEq) {
             eqs.push(matchEq[1]);
             i += matchEq[1].length - 1;
@@ -344,55 +428,55 @@
           return {
             type: "choice",
             choice: ch,
-            reason: `[Thuật toán] ${eqs[0]} và ${eqs[1]} đều hợp lệ.`
+            reason: "[Thuật toán] " + eqs[0] + " và " + eqs[1] + " đều hợp lệ."
           };
         }
       }
     }
 
-    const normQ = String(s.questionText || "").replace(/−/g, "-");
-    const eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
-    const pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
+    var normQ = safeStr(s.questionText).replace(/−/g, "-");
+    var eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
+    var pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
 
     if (s.inputs.length === 1 && eqMatch && pairMatch) {
-      const a = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
-      const bStr = String(eqMatch[2] || "").replace(/\s+/g, "");
-      const b = bStr === "+" ? 1 : bStr === "-" ? -1 : Number(bStr);
-      const c = Number(eqMatch[3]);
-      const xVal = pairMatch[1] !== undefined && pairMatch[1] !== "" ? Number(pairMatch[1]) : null;
-      const yVal = pairMatch[2] !== undefined && pairMatch[2] !== "" ? Number(pairMatch[2]) : null;
+      var a = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
+      var bStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
+      var b = bStr === "+" ? 1 : bStr === "-" ? -1 : Number(bStr);
+      var c = Number(eqMatch[3]);
+      var xVal = pairMatch[1] !== undefined && pairMatch[1] !== "" ? Number(pairMatch[1]) : null;
+      var yVal = pairMatch[2] !== undefined && pairMatch[2] !== "" ? Number(pairMatch[2]) : null;
 
-      if ([a, b, c].every(Number.isFinite)) {
+      if (isFinite(a) && isFinite(b) && isFinite(c)) {
         if (xVal !== null && yVal === null && Math.abs(b) > 1e-9) {
-          const yAns = (c - a * xVal) / b;
-          const fmt = Number.isInteger(yAns) ? String(yAns) : String(Math.round(yAns * 1000) / 1000);
-          return { type: "input", values: [fmt], reason: `[Thuật toán] Thay x = ${xVal} được y = ${fmt}.` };
+          var yAns = (c - a * xVal) / b;
+          var fmtY = Math.floor(yAns) === yAns ? safeStr(yAns) : safeStr(Math.round(yAns * 1000) / 1000);
+          return { type: "input", values: [fmtY], reason: "[Thuật toán] Thay x = " + xVal + " được y = " + fmtY + "." };
         }
         if (yVal !== null && xVal === null && Math.abs(a) > 1e-9) {
-          const xAns = (c - b * yVal) / a;
-          const fmt = Number.isInteger(xAns) ? String(xAns) : String(Math.round(xAns * 1000) / 1000);
-          return { type: "input", values: [fmt], reason: `[Thuật toán] Thay y = ${yVal} được x = ${fmt}.` };
+          var xAns = (c - b * yVal) / a;
+          var fmtX = Math.floor(xAns) === xAns ? safeStr(xAns) : safeStr(Math.round(xAns * 1000) / 1000);
+          return { type: "input", values: [fmtX], reason: "[Thuật toán] Thay y = " + yVal + " được x = " + fmtX + "." };
         }
       }
     }
 
     if (s.isGraph && eqMatch) {
-      const a = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
-      const bStr = String(eqMatch[2] || "").replace(/\s+/g, "");
-      const b = bStr === "+" ? 1 : bStr === "-" ? -1 : Number(bStr);
-      const c = Number(eqMatch[3]);
-      const pts = [];
-      for (let x = -10; x <= 10 && pts.length < 2; x++) {
-        if (Math.abs(b) > 1e-9) {
-          const y = (c - a * x) / b;
-          if (Number.isInteger(y) && y >= -10 && y <= 10) pts.push({ x, y });
+      var ga = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
+      var gbStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
+      var gb = gbStr === "+" ? 1 : gbStr === "-" ? -1 : Number(gbStr);
+      var gc = Number(eqMatch[3]);
+      var pts = [];
+      for (var x = -10; x <= 10 && pts.length < 2; x++) {
+        if (Math.abs(gb) > 1e-9) {
+          var y = (gc - ga * x) / gb;
+          if (Math.floor(y) === y && y >= -10 && y <= 10) pts.push({ x: x, y: y });
         }
       }
       if (pts.length >= 2) {
         return {
           type: "graph",
           points: pts,
-          reason: `[Thuật toán] (${pts[0].x}; ${pts[0].y}) và (${pts[1].x}; ${pts[1].y}).`
+          reason: "[Thuật toán] (" + pts[0].x + "; " + pts[0].y + ") và (" + pts[1].x + "; " + pts[1].y + ")."
         };
       }
     }
@@ -402,28 +486,32 @@
 
   function pickChoice(choices, ans) {
     if (!choices || !choices.length || !ans) return null;
-    const rawAns = String(ans.answer || "").trim();
-    const letterMatch =
+    var rawAns = safeStr(ans.answer).trim();
+    var letterMatch =
       rawAns.match(/^[A-E]\b/i) ||
-      String(ans.reason || "").match(/đáp án(?:\s+đúng)?\s*(?:là)?\s*[:\-]?\s*([A-E])\b/i) ||
-      String(ans.reason || "").match(/\bchọn\s+([A-E])\b/i);
+      safeStr(ans.reason).match(/đáp án(?:\s+đúng)?\s*(?:là)?\s*[:\-]?\s*([A-E])\b/i) ||
+      safeStr(ans.reason).match(/\bchọn\s+([A-E])\b/i);
 
     if (letterMatch) {
-      const ch = letterMatch[1].toUpperCase();
-      const byLetter = choices.find((c) => new RegExp("^" + ch + "\\b", "i").test(String(c.text || "").trim()));
+      var ch = letterMatch[1].toUpperCase();
+      var byLetter = choices.find(function (c) {
+        return new RegExp("^" + ch + "\\b", "i").test(safeStr(c.text).trim());
+      });
       if (byLetter) return byLetter;
-      const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
+      var letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
       if (letterMap[ch] !== undefined && choices[letterMap[ch]]) return choices[letterMap[ch]];
     }
 
     if (rawAns) {
-      const low = rawAns.toLowerCase().replace(/\s+/g, " ");
-      const exact = choices.find((c) => String(c.text || "").toLowerCase().replace(/\s+/g, " ").includes(low));
+      var low = rawAns.toLowerCase().replace(/\s+/g, " ");
+      var exact = choices.find(function (c) {
+        return safeStr(c.text).toLowerCase().replace(/\s+/g, " ").indexOf(low) !== -1;
+      });
       if (exact) return exact;
     }
 
-    const idx = Number(ans.index);
-    if (Number.isInteger(idx) && idx >= 0 && idx < choices.length) return choices[idx];
+    var idx = Number(ans.index);
+    if (Math.floor(idx) === idx && idx >= 0 && idx < choices.length) return choices[idx];
     return null;
   }
 
@@ -431,70 +519,72 @@
     if (!c.apiKey) throw new Error("Chưa nhập API Key");
     if (!c.baseUrl) throw new Error("Chưa nhập Base URL");
 
-    const base = String(c.baseUrl || "").replace(/\/+$/, "");
-    const model = String(c.model || "") || (PRESETS[c.provider] && PRESETS[c.provider].model) || "openrouter/free";
+    var base = safeStr(c.baseUrl).replace(/\/+$/, "");
+    var model = safeStr(c.model) || (PRESETS[c.provider] && PRESETS[c.provider].model) || "openrouter/free";
 
     if (c.provider === "gemini") {
-      const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(c.apiKey)}`;
-      const bodyStr = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] });
-      const res = await postJsonXhr(url, { "Content-Type": "application/json" }, bodyStr);
-      if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
-      const data = JSON.parse(res.text);
-      const textOut = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
+      var url = base + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(c.apiKey);
+      var bodyStr = JSON.stringify({ contents: [{ parts: [{ text: safeStr(prompt) }] }] });
+      var res = await postJsonXhr(url, { "Content-Type": "application/json" }, bodyStr);
+      if (!res.ok) throw new Error("HTTP " + res.status + " (" + model + ")");
+      var data = JSON.parse(res.text);
+      var textOut = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
         ? data.candidates[0].content.parts[0].text
         : "";
-      return { raw: String(textOut || ""), label: `gemini:${model}` };
+      return { raw: safeStr(textOut), label: "gemini:" + model };
     }
 
-    const endpoint = /\/chat\/completions$/i.test(base) ? base : `${base}/chat/completions`;
-    const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
+    var endpoint = /\/chat\/completions$/i.test(base) ? base : base + "/chat/completions";
+    var headers = { "Content-Type": "application/json", Authorization: "Bearer " + c.apiKey };
     if (c.provider === "openrouter") {
-      headers["HTTP-Referer"] = (location && location.origin) || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.8.5";
+      var orig = "";
+      try { orig = window.location && window.location.origin ? safeStr(window.location.origin) : ""; } catch (_) {}
+      headers["HTTP-Referer"] = orig || "https://khanacademy.org";
+      headers["X-Title"] = "KA AI V6.8.6";
     }
-    const bodyStr = JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] });
-    const res = await postJsonXhr(endpoint, headers, bodyStr);
-    if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
-    let data;
-    try { data = JSON.parse(res.text); } catch (_) { throw new Error("Phản hồi không phải JSON"); }
-    const msgOut = data && data.choices && data.choices[0] && data.choices[0].message
-      ? data.choices[0].message.content
+    var reqBody = JSON.stringify({
+      model: model,
+      temperature: 0,
+      messages: [{ role: "user", content: safeStr(prompt) }]
+    });
+    var chatRes = await postJsonXhr(endpoint, headers, reqBody);
+    if (!chatRes.ok) throw new Error("HTTP " + chatRes.status + " (" + model + ")");
+    var chatData;
+    try { chatData = JSON.parse(chatRes.text); } catch (_) { throw new Error("Phản hồi không phải JSON"); }
+    var msgOut = chatData && chatData.choices && chatData.choices[0] && chatData.choices[0].message
+      ? chatData.choices[0].message.content
       : "";
-    return { raw: String(msgOut || ""), label: `${c.provider}:${model}` };
+    return { raw: safeStr(msgOut), label: c.provider + ":" + model };
   }
 
   function applyResult(resObj, s2, labelText) {
     if (!resObj) throw new Error("Không có kết quả");
-    if (resObj.type === "info") {
-      setStatus(`${resObj.reason || "Màn hình thông báo."} [${labelText}]`);
-      return;
-    }
     if (resObj.type === "graph") {
-      const pts = Array.isArray(resObj.points) ? resObj.points : [];
-      const ptStr = pts.map((p) => `(${p.x}; ${p.y})`).join(" và ");
-      setStatus(`2 điểm chuẩn: ${ptStr || "(không rõ)"} [${labelText}]\n${resObj.reason || ""}`);
+      var pts = Array.isArray(resObj.points) ? resObj.points : [];
+      var ptStr = pts.map(function (p) { return "(" + p.x + "; " + p.y + ")"; }).join(" và ");
+      setStatus("2 điểm chuẩn: " + (ptStr || "(không rõ)") + " [" + labelText + "]\n" + safeStr(resObj.reason));
       return;
     }
 
     if (resObj.type === "input") {
-      const vals = Array.isArray(resObj.values) ? resObj.values : [];
+      var vals = Array.isArray(resObj.values) ? resObj.values : [];
       if (!s2.inputs.length || !vals.length) throw new Error("Thiếu ô nhập hoặc giá trị");
-      let pt = { x: 0, y: 0 };
-      vals.forEach((v, i) => {
-        const inp = s2.inputs[i] || s2.inputs[0];
-        if (!inp) return;
+      var pt = { x: 0, y: 0 };
+      for (var i = 0; i < vals.length; i++) {
+        var inp = s2.inputs[i] || s2.inputs[0];
+        if (!inp) continue;
         pt = clickEl(inp.el, inp.x, inp.y);
-        fillEl(inp.el, v);
-      });
-      setStatus(`Đã điền "${vals.join(", ")}" (${pt.x}, ${pt.y}) [${labelText}]\n${resObj.reason || ""}`);
+        fillEl(inp.el, vals[i]);
+      }
+      setStatus('Đã điền "' + vals.join(", ") + '" (' + pt.x + ", " + pt.y + ") [" + labelText + "]\n" + safeStr(resObj.reason));
       return;
     }
 
     if (resObj.type === "choice") {
-      const pick = resObj.choice || pickChoice(s2.choices, resObj);
+      var pick = resObj.choice || pickChoice(s2.choices, resObj);
       if (!pick) throw new Error("Không khớp đáp án");
-      const pt = clickEl(pick.el, pick.x, pick.y);
-      setStatus(`Đã chọn [${pick.index}] ${String(pick.text || "").slice(0, 40)} (${pt.x}, ${pt.y}) [${labelText}]\n${resObj.reason || ""}`);
+      var cPt = clickEl(pick.el, pick.x, pick.y);
+      setStatus("Đã chọn [" + pick.index + "] " + safeStr(pick.text).slice(0, 40) + " (" + cPt.x + ", " + cPt.y + ") [" + labelText + "]\n" + safeStr(resObj.reason));
       return;
     }
 
@@ -502,65 +592,61 @@
   }
 
   function runAlgorithmFallback(aiErrMsg, snap) {
-    let algoRes = null;
+    var curSnap = snap || scan();
+    var algoRes = null;
     try {
-      algoRes = solveByAlgorithm(snap || scan());
+      algoRes = solveByAlgorithm(curSnap);
     } catch (_) {
       algoRes = null;
     }
     if (algoRes) {
       try {
-        applyResult(algoRes, snap || scan(), "fallback-algorithm");
+        applyResult(algoRes, curSnap, "fallback-algorithm");
         return true;
       } catch (_) {}
     }
-    const sampleQ = snap && snap.questionText ? String(snap.questionText).slice(0, 110) : "";
+    var sampleQ = curSnap && curSnap.questionText ? safeStr(curSnap.questionText).slice(0, 110) : "";
     setStatus(
-      `Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: ${aiErrMsg}` +
-      (sampleQ ? `\nĐề quét được: ${sampleQ}` : "")
+      "Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: " + safeStr(aiErrMsg) +
+      (sampleQ ? "\nĐề quét được: " + sampleQ : "")
     );
     return false;
   }
 
-  let busy = false;
-  elStart.addEventListener("click", async () => {
+  var busy = false;
+  elStart.addEventListener("click", async function () {
     if (busy) return;
     busy = true;
     elStart.disabled = true;
     saveCfg();
-    let s1 = null;
+    var s1 = null;
     try {
       setStatus("Đang quét câu hỏi...");
       s1 = scan();
 
-      const preInfo = solveByAlgorithm(s1);
-      if (preInfo && preInfo.type === "info") {
-        applyResult(preInfo, s1, "algorithm");
-        return;
-      }
-
-      const modeHint = s1.isGraph
+      var modeHint = s1.isGraph
         ? 'Trả về JSON: {"type":"graph","reason":"...","points":[{"x":0,"y":6},{"x":4,"y":0}]}.'
         : s1.inputs.length > 0
           ? 'Trả về JSON: {"type":"input","reason":"...","values":["..."]}. Cặp (x; y): x trước, y sau.'
           : 'Trả về JSON: {"type":"choice","reason":"...","index":0,"answer":"A/B/C/D"}.';
 
-      const prompt = [
+      var choiceLines = s1.choices.map(function (x) { return "[" + x.index + "] " + x.text; }).join("\n");
+      var prompt = [
         modeHint,
         "Trả về DUY NHẤT 1 object JSON hợp lệ:",
-        `Số ô nhập: ${s1.inputs.length}`,
-        `Lựa chọn:\n${s1.choices.map((x) => `[${x.index}] ${x.text}`).join("\n")}`,
-        `Nội dung trang:\n${s1.questionText}`
+        "Số ô nhập: " + s1.inputs.length,
+        "Lựa chọn:\n" + choiceLines,
+        "Nội dung trang:\n" + s1.questionText
       ].join("\n\n");
 
-      setStatus(`Đang gọi ${cfg.provider} (${cfg.model})...`);
-      const { raw, label } = await callApi(cfg, prompt);
-      const match = String(raw || "").match(/\{[\s\S]*\}/);
+      setStatus("Đang gọi " + cfg.provider + " (" + cfg.model + ")...");
+      var apiRes = await callApi(cfg, prompt);
+      var match = safeStr(apiRes.raw).match(/\{[\s\S]*\}/);
       if (!match) throw new Error("AI không trả về JSON");
-      const ans = JSON.parse(match[0]);
-      applyResult(ans, scan(), label);
+      var ans = JSON.parse(match[0]);
+      applyResult(ans, scan(), apiRes.label);
     } catch (e) {
-      const aiErrMsg = e && e.message ? e.message : String(e);
+      var aiErrMsg = e && e.message ? safeStr(e.message) : safeStr(e);
       runAlgorithmFallback(aiErrMsg, s1);
     } finally {
       busy = false;
