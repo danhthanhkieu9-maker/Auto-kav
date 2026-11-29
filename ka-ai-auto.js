@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "7.1.1";
+  var VERSION = "7.1.2";
   var PANEL_ID = "ka-ai-panel-v6";
 
   /* ===== ENGINE START (thuần toán, không đụng DOM) ===== */
@@ -901,12 +901,13 @@
 
   var STORAGE_KEY = "KA_AI_CONFIG_V1";
   var PRESETS = {
+    claude: { baseUrl: "https://api.anthropic.com/v1/messages", model: "claude-sonnet-4-5" },
     openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" },
     groq: { baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
     gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash" },
     openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" }
   };
-  var cfg = { provider: "algorithm", autoSelect: true, apiKey: "", baseUrl: PRESETS.openrouter.baseUrl, model: PRESETS.openrouter.model };
+  var cfg = { provider: "algorithm", autoSelect: true, apiKey: "", baseUrl: PRESETS.claude.baseUrl, model: PRESETS.claude.model };
   try {
     var saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "{}");
     Object.keys(cfg).forEach(function (k) {
@@ -924,14 +925,18 @@
     '<div style="display:flex;justify-content:space-between;margin-bottom:6px;font-weight:bold;color:#38bdf8"><span>KA Toán 9 V' + VERSION + '</span>' +
     '<button data-k="hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px">Thu gọn</button></div>' +
     '<div data-k="body"><select data-k="provider" style="' + field + '">' +
-    '<option value="algorithm">Thuật toán (Không dùng AI)</option><option value="openrouter">OpenRouter</option>' +
-    '<option value="groq">Groq</option><option value="gemini">Gemini</option><option value="openai">OpenAI / Custom</option></select>' +
+    '<option value="algorithm">Thuật toán (Không dùng AI)</option>' +
+    '<option value="claude">Claude (Anthropic)</option>' +
+    '<option value="openrouter">OpenRouter</option>' +
+    '<option value="groq">Groq</option>' +
+    '<option value="gemini">Gemini</option>' +
+    '<option value="openai">OpenAI / Custom</option></select>' +
     '<label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:11px;color:#cbd5e1;"><input data-k="autoSelect" type="checkbox"> Tự động chọn / điền đáp án</label>' +
     '<div data-k="ai"><input data-k="baseUrl" placeholder="Base URL" style="' + field + '"><input data-k="model" placeholder="Model" style="' + field + '">' +
     '<input data-k="apiKey" type="password" placeholder="API Key" style="' + field + '"></div>' +
     '<button data-k="start" type="button" style="' + button + 'background:#16a34a">Giải ngay</button>' +
     '<button data-k="reveal" type="button" style="' + button + 'background:#2563eb;display:none">Xem lời giải</button>' +
-    '<div data-k="status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35">Sẵn sàng giải Toán 9 (Thuật toán / AI).</div></div>';
+    '<div data-k="status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35">Sẵn sàng giải Toán 9 (Thuật toán / Claude / AI).</div></div>';
   document.body.appendChild(panel);
 
   var ui = {};
@@ -1020,7 +1025,8 @@
   function askAI(snap) {
     if (!cfg.apiKey || !cfg.baseUrl) return Promise.reject(new Error("Chưa nhập API Key hoặc Base URL"));
     var base = cfg.baseUrl.replace(/\/+$/, "");
-    var url = /\/chat\/completions$/.test(base) ? base : base + "/chat\/completions";
+    var isClaude = cfg.provider === "claude" || /anthropic\.com\/v1\/messages$/i.test(base);
+    var url = isClaude ? base : (/\/chat\/completions$/.test(base) ? base : base + "/chat/completions");
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, 25000);
     var prompt = [
@@ -1030,6 +1036,35 @@
       "Lựa chọn:\n" + snap.choices.map(function (c, i) { return "[" + i + "] " + c.text; }).join("\n"),
       "Đề:\n" + snap.questionText
     ].join("\n\n");
+
+    if (isClaude) {
+      return fetch(url, {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": cfg.apiKey,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true"
+        },
+        body: JSON.stringify({
+          model: cfg.model || PRESETS.claude.model,
+          max_tokens: 400,
+          temperature: 0,
+          messages: [{ role: "user", content: prompt }]
+        })
+      }).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      }).then(function (data) {
+        var txt = data && Array.isArray(data.content)
+          ? data.content.map(function (b) { return b && b.text ? b.text : ""; }).join("\n").trim()
+          : "";
+        if (!txt) throw new Error("Claude không trả về nội dung");
+        return txt;
+      }).finally(function () { clearTimeout(timer); });
+    }
+
     return fetch(url, {
       method: "POST", signal: ctrl.signal,
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey },
