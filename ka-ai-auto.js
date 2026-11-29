@@ -37,7 +37,7 @@
 
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">' +
-      "<span>KA AI V6.9 ALGO</span>" +
+      "<span>KA AI V7.0 TOÁN 9</span>" +
       '<button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>' +
     "</div>" +
     '<select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">' +
@@ -53,7 +53,7 @@
       '<input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />' +
     "</div>" +
     '<button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>' +
-    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.9 (Chế độ Thuật toán).</div>';
+    '<div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:200px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V7.0 Toán 9.</div>';
 
   (document.body || document.documentElement).appendChild(panel);
 
@@ -99,8 +99,7 @@
   }
 
   function syncModeUI() {
-    var isAlgoOnly = elProvider.value === "algorithm";
-    if (elAiFields) elAiFields.style.display = isAlgoOnly ? "none" : "block";
+    if (elAiFields) elAiFields.style.display = elProvider.value === "algorithm" ? "none" : "block";
   }
 
   var validModes = ["algorithm", "openrouter", "groq", "gemini", "openai"];
@@ -135,7 +134,7 @@
     saveCfg();
     setStatus(
       elProvider.value === "algorithm"
-        ? "Đã bật chế độ Thuật toán (Không dùng AI)."
+        ? "Đã bật chế độ Thuật toán Toán 9 (Không dùng AI)."
         : "Đã chuyển sang AI: " + elProvider.value + "."
     );
   });
@@ -193,6 +192,12 @@
       var mathml = queryAll(".katex-mathml", clone);
       for (var i = 0; i < mathml.length; i++) {
         if (mathml[i].parentNode) mathml[i].parentNode.removeChild(mathml[i]);
+      }
+      // Chuyển sup thành ^n để giữ số mũ như x^2
+      var sups = queryAll("sup", clone);
+      for (var s = 0; s < sups.length; s++) {
+        var supTxt = safeStr(sups[s].textContent).trim();
+        if (supTxt) sups[s].textContent = "^" + supTxt;
       }
       var raw = "";
       try { raw = clone.innerText; } catch (_) {}
@@ -277,15 +282,29 @@
     for (var q = 0; q < visible.length; q++) {
       var qEl = visible[q];
       var qr = rectOf(qEl);
-      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 220) {
+      if (qr.top >= 65 && qr.top < window.innerHeight * 0.85 && qr.height >= 16 && qr.height < 340) {
         var qt = cleanText(qEl);
-        if (qt && qt.length < 360 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
+        if (qt && qt.length < 450 && !isNoiseText(qt) && qParts.indexOf(qt) === -1) {
           qParts.push(qt);
         }
       }
     }
-    var questionText = qParts.join(" | ").slice(0, 2600);
 
+    // Quét bổ sung các khối KaTeX nằm trong vùng đề bài (kể cả khi container lớn)
+    var katexNodes = queryAll(".katex-display, .katex");
+    for (var k = 0; k < katexNodes.length; k++) {
+      var kn = katexNodes[k];
+      if (panel.contains(kn)) continue;
+      var kr = rectOf(kn);
+      if (kr.top >= 80 && kr.top < window.innerHeight * 0.82 && kr.width >= 12) {
+        var kt = cleanText(kn);
+        if (kt && qParts.indexOf(kt) === -1 && qParts.join(" ").indexOf(kt) === -1) {
+          qParts.push(kt);
+        }
+      }
+    }
+
+    var questionText = qParts.join(" | ").slice(0, 2800);
     var isGraph = Boolean(findGraphBox()) && /vẽ đường thẳng|biểu diễn|đồ thị|mặt phẳng tọa độ/i.test(questionText);
 
     var rows = isGraph ? [] : visible
@@ -310,8 +329,8 @@
       var cEl = rows[c];
       var cr = rectOf(cEl);
       var cDup = false;
-      for (var k = 0; k < choices.length; k++) {
-        if (Math.abs(choices[k].top - cr.top) < 12) {
+      for (var m = 0; m < choices.length; m++) {
+        if (Math.abs(choices[m].top - cr.top) < 12) {
           cDup = true;
           break;
         }
@@ -379,22 +398,28 @@
     try { target.dispatchEvent(new Event("change", { bubbles: true })); } catch (_) {}
   }
 
+  function fmtNum(n) {
+    if (!isFinite(n)) return "";
+    if (Math.abs(n - Math.round(n)) < 1e-9) return safeStr(Math.round(n));
+    return safeStr(Math.round(n * 10000) / 10000);
+  }
+
   function evalSimpleLinearExpr(expr) {
     var s = safeStr(expr).replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
     if (!s) return null;
-    if (/\/x|\/y|√|sqrt|\^|[xy]\d+|xy|yx/i.test(s)) return null;
+    if (/\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s)) return null;
 
     s = s.replace(/([+-]?\d*(?:\.\d+)?)\(([^()]+)\)/g, function (_, kRaw, inner) {
       var k = kRaw === "" || kRaw === "+" ? 1 : kRaw === "-" ? -1 : Number(kRaw);
       if (!isFinite(k)) return "";
       var tokens = inner.match(/[+-]?[^+-]+/g) || [];
       return tokens.map(function (tk) {
-        var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x$/i);
+        var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x(?:\^1)?$/i);
         if (mX) {
           var cX = mX[1] === "" || mX[1] === "+" ? 1 : mX[1] === "-" ? -1 : Number(mX[1]);
           return (k * cX) + "x";
         }
-        var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y$/i);
+        var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y(?:\^1)?$/i);
         if (mY) {
           var cY = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(mY[1]);
           return (k * cY) + "y";
@@ -404,19 +429,19 @@
       }).join("+").replace(/\+\-/g, "-");
     });
 
-    if (/\/x|\/y|√|sqrt|\^|[xy]\d+|xy|yx/i.test(s)) return null;
+    if (/\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(s)) return null;
     var tokens = s.match(/[+-]?[^+-]+/g) || [];
     var ax = 0, by = 0, num = 0;
     for (var i = 0; i < tokens.length; i++) {
       var tk = tokens[i];
-      var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x$/i);
+      var mX = tk.match(/^([+-]?\d*(?:\.\d+)?)x(?:\^1)?$/i);
       if (mX) {
         var cx = mX[1] === "" || mX[1] === "+" ? 1 : mX[1] === "-" ? -1 : Number(mX[1]);
         if (!isFinite(cx)) return null;
         ax += cx;
         continue;
       }
-      var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y$/i);
+      var mY = tk.match(/^([+-]?\d*(?:\.\d+)?)y(?:\^1)?$/i);
       if (mY) {
         var cy = mY[1] === "" || mY[1] === "+" ? 1 : mY[1] === "-" ? -1 : Number(mY[1]);
         if (!isFinite(cy)) return null;
@@ -430,17 +455,26 @@
     return { ax: ax, by: by, num: num };
   }
 
-  function isValidLinearTwoVarEq(eqStr) {
+  function parseCanonicalLinearEq(eqStr) {
     var raw = safeStr(eqStr).replace(/−/g, "-").replace(/,/g, ".");
-    if (/\/x|\/y|√|sqrt|\^|[xy]\d+|xy|yx/i.test(raw)) return false;
     var parts = raw.split("=");
-    if (parts.length !== 2) return false;
+    if (parts.length !== 2) return null;
     var left = evalSimpleLinearExpr(parts[0]);
     var right = evalSimpleLinearExpr(parts[1]);
-    if (!left || !right) return false;
-    var a = left.ax - right.ax;
-    var b = left.by - right.by;
-    return Math.abs(a) > 1e-9 || Math.abs(b) > 1e-9;
+    if (!left || !right) return null;
+    return {
+      a: left.ax - right.ax,
+      b: left.by - right.by,
+      c: right.num - left.num
+    };
+  }
+
+  function isValidLinearTwoVarEq(eqStr) {
+    var raw = safeStr(eqStr).replace(/−/g, "-").replace(/,/g, ".");
+    if (/\/x|\/y|√|sqrt|\^(?!1(?![0-9]))|[xy](?:2|3|4|5|6|7|8|9)|xy|yx/i.test(raw)) return false;
+    var canon = parseCanonicalLinearEq(raw);
+    if (!canon) return false;
+    return Math.abs(canon.a) > 1e-9 || Math.abs(canon.b) > 1e-9;
   }
 
   function extractEquationsFromText(text) {
@@ -451,28 +485,41 @@
     }).filter(Boolean);
   }
 
+  function findChoiceByLabel(choices, regexList) {
+    for (var i = 0; i < choices.length; i++) {
+      var txt = safeStr(choices[i].text).trim();
+      for (var r = 0; r < regexList.length; r++) {
+        if (regexList[r].test(txt)) return choices[i];
+      }
+    }
+    return null;
+  }
+
   function solveByAlgorithm(s) {
     if (!s || !s.questionText) return null;
+    var normQ = safeStr(s.questionText).replace(/−/g, "-").replace(/,/g, ".");
 
-    if (/có phải là hệ hai phương trình bậc nhất hai ẩn không/i.test(s.questionText) && s.choices.length >= 2) {
-      var choiceTrue = s.choices.find(function (c) { return /đúng/i.test(safeStr(c.text)); });
-      var choiceFalse = s.choices.find(function (c) { return /sai/i.test(safeStr(c.text)); });
+    // 1. Dạng Đúng / Sai: Hệ hai phương trình bậc nhất hai ẩn
+    if (/có phải là hệ hai phương trình bậc nhất hai ẩn không/i.test(normQ) && s.choices.length >= 2) {
+      var choiceTrue = findChoiceByLabel(s.choices, [/\bđúng\b/i]);
+      var choiceFalse = findChoiceByLabel(s.choices, [/\bsai\b/i]);
       if (choiceTrue && choiceFalse) {
-        var sysEqs = extractEquationsFromText(s.questionText);
+        var sysEqs = extractEquationsFromText(normQ);
         if (sysEqs.length >= 2) {
           var allValid = sysEqs.every(isValidLinearTwoVarEq);
           return {
             type: "choice",
             choice: allValid ? choiceTrue : choiceFalse,
             reason: allValid
-              ? "[Thuật toán] Cả hai phương trình hợp lệ bậc nhất hai ẩn -> Đúng."
-              : "[Thuật toán] Có phương trình bậc cao/không bậc nhất hai ẩn -> Sai."
+              ? "[Toán 9 - Hệ PT] Cả hai phương trình đều là bậc nhất hai ẩn -> Đúng."
+              : "[Toán 9 - Hệ PT] Chứa phương trình không phải bậc nhất hai ẩn -> Sai."
           };
         }
       }
     }
 
-    if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
+    // 2. Dạng trắc nghiệm chọn hệ phương trình bậc nhất hai ẩn
+    if (/hệ.*phương trình bậc nhất hai ẩn/i.test(normQ) && s.choices.length >= 2) {
       for (var idx = 0; idx < s.choices.length; idx++) {
         var ch = s.choices[idx];
         var eqs = extractEquationsFromText(ch.text);
@@ -480,13 +527,48 @@
           return {
             type: "choice",
             choice: ch,
-            reason: "[Thuật toán] Hệ hợp lệ: " + eqs[0] + " và " + eqs[1] + "."
+            reason: "[Toán 9 - Hệ PT] Hệ hợp lệ: " + eqs[0] + " và " + eqs[1] + "."
           };
         }
       }
     }
 
-    var normQ = safeStr(s.questionText).replace(/−/g, "-");
+    // 3. Giải hệ 2 phương trình bậc nhất hai ẩn nếu có ô nhập hoặc trắc nghiệm nghiệm (x; y)
+    var allEqs = extractEquationsFromText(normQ);
+    if (allEqs.length >= 2 && /nghiệm/i.test(normQ)) {
+      var c1 = parseCanonicalLinearEq(allEqs[0]);
+      var c2 = parseCanonicalLinearEq(allEqs[1]);
+      if (c1 && c2) {
+        var det = c1.a * c2.b - c2.a * c1.b;
+        if (Math.abs(det) > 1e-9) {
+          var solX = (c1.c * c2.b - c2.c * c1.b) / det;
+          var solY = (c1.a * c2.c - c2.a * c1.c) / det;
+          var sx = fmtNum(solX);
+          var sy = fmtNum(solY);
+          if (s.inputs.length >= 2) {
+            return {
+              type: "input",
+              values: [sx, sy],
+              reason: "[Toán 9 - Hệ PT] Nghiệm duy nhất (x; y) = (" + sx + "; " + sy + ")."
+            };
+          }
+          if (s.choices.length >= 2) {
+            for (var p = 0; p < s.choices.length; p++) {
+              var ct = safeStr(s.choices[p].text).replace(/,/g, ".");
+              if (ct.indexOf(sx) !== -1 && ct.indexOf(sy) !== -1) {
+                return {
+                  type: "choice",
+                  choice: s.choices[p],
+                  reason: "[Toán 9 - Hệ PT] Khớp nghiệm (" + sx + "; " + sy + ")."
+                };
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Tìm giá trị còn thiếu của nghiệm (x; y) khi có 1 ô nhập
     var eqMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d*(?:\.\d+)?)y\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
     var pairMatch = normQ.match(/\(\s*([+-]?\d*(?:\.\d+)?)?\s*[;,]\s*([+-]?\d*(?:\.\d+)?)?\s*\)/);
 
@@ -500,18 +582,17 @@
 
       if (isFinite(a) && isFinite(b) && isFinite(c)) {
         if (xVal !== null && yVal === null && Math.abs(b) > 1e-9) {
-          var yAns = (c - a * xVal) / b;
-          var fmtY = Math.floor(yAns) === yAns ? safeStr(yAns) : safeStr(Math.round(yAns * 1000) / 1000);
-          return { type: "input", values: [fmtY], reason: "[Thuật toán] Thay x = " + xVal + " được y = " + fmtY + "." };
+          var fmtY = fmtNum((c - a * xVal) / b);
+          return { type: "input", values: [fmtY], reason: "[Toán 9] Thay x = " + xVal + " được y = " + fmtY + "." };
         }
         if (yVal !== null && xVal === null && Math.abs(a) > 1e-9) {
-          var xAns = (c - b * yVal) / a;
-          var fmtX = Math.floor(xAns) === xAns ? safeStr(xAns) : safeStr(Math.round(xAns * 1000) / 1000);
-          return { type: "input", values: [fmtX], reason: "[Thuật toán] Thay y = " + yVal + " được x = " + fmtX + "." };
+          var fmtX = fmtNum((c - b * yVal) / a);
+          return { type: "input", values: [fmtX], reason: "[Toán 9] Thay y = " + yVal + " được x = " + fmtX + "." };
         }
       }
     }
 
+    // 5. Đồ thị đường thẳng ax + by = c: tìm 2 điểm nguyên đẹp
     if (s.isGraph && eqMatch) {
       var ga = eqMatch[1] === "" || eqMatch[1] === "+" ? 1 : eqMatch[1] === "-" ? -1 : Number(eqMatch[1]);
       var gbStr = safeStr(eqMatch[2]).replace(/\s+/g, "");
@@ -528,8 +609,32 @@
         return {
           type: "graph",
           points: pts,
-          reason: "[Thuật toán] (" + pts[0].x + "; " + pts[0].y + ") và (" + pts[1].x + "; " + pts[1].y + ")."
+          reason: "[Toán 9 - Đồ thị] (" + pts[0].x + "; " + pts[0].y + ") và (" + pts[1].x + "; " + pts[1].y + ")."
         };
+      }
+    }
+
+    // 6. Phương trình bậc nhất một ẩn ax + b = 0 (khi có 1 ô nhập)
+    var linOneMatch = normQ.match(/([+-]?\d*(?:\.\d+)?)x\s*([+-]\s*\d+(?:\.\d+)?)\s*=\s*([+-]?\d+(?:\.\d+)?)/i);
+    if (s.inputs.length === 1 && linOneMatch && !/y/i.test(normQ)) {
+      var la = linOneMatch[1] === "" || linOneMatch[1] === "+" ? 1 : linOneMatch[1] === "-" ? -1 : Number(linOneMatch[1]);
+      var lb = Number(safeStr(linOneMatch[2]).replace(/\s+/g, ""));
+      var lc = Number(linOneMatch[3]);
+      if (isFinite(la) && isFinite(lb) && isFinite(lc) && Math.abs(la) > 1e-9) {
+        var xSol = fmtNum((lc - lb) / la);
+        return { type: "input", values: [xSol], reason: "[Toán 9 - PT 1 ẩn] Nghiệm x = " + xSol + "." };
+      }
+    }
+
+    // 7. Căn bậc hai / Căn bậc ba số học đơn giản khi có 1 ô nhập
+    var sqrtMatch = normQ.match(/√\s*\(?\s*([+-]?\d+(?:\.\d+)?)\s*\)?/);
+    if (s.inputs.length === 1 && sqrtMatch && !/[xy]/i.test(normQ)) {
+      var sv = Number(sqrtMatch[1]);
+      if (isFinite(sv) && sv >= 0) {
+        var rSqrt = Math.sqrt(sv);
+        if (Math.abs(rSqrt - Math.round(rSqrt)) < 1e-9) {
+          return { type: "input", values: [fmtNum(rSqrt)], reason: "[Toán 9 - Căn thức] Căn bậc hai số học của " + sv + " là " + fmtNum(rSqrt) + "." };
+        }
       }
     }
 
@@ -580,7 +685,7 @@
         return true;
       } catch (_) {}
     }
-    var sampleQ = curSnap && curSnap.questionText ? safeStr(curSnap.questionText).slice(0, 120) : "";
+    var sampleQ = curSnap && curSnap.questionText ? safeStr(curSnap.questionText).slice(0, 140) : "";
     setStatus(
       "Đã xảy ra sự cố khi đang tính thuật toán\n\nLỗi AI: " + safeStr(aiErrMsg) +
       (sampleQ ? "\nĐề quét được: " + sampleQ : "")
@@ -603,14 +708,13 @@
       var algoRes = null;
       try { algoRes = solveByAlgorithm(s1); } catch (_) { algoRes = null; }
 
-      // Chế độ Thuật toán (Không dùng AI): chạy thuật toán 100%, không gọi API
       if (cfg.provider === "algorithm") {
         if (algoRes) {
           applyResult(algoRes, s1, "algorithm-only");
         } else {
           setStatus(
             "Chế độ Thuật toán chưa hỗ trợ dạng câu này.\n" +
-            "Đề quét được: " + safeStr(s1.questionText).slice(0, 120)
+            "Đề quét được: " + safeStr(s1.questionText).slice(0, 140)
           );
         }
         busy = false;
@@ -630,7 +734,13 @@
 
       var base = safeStr(cfg.baseUrl).replace(/\/+$/, "");
       var model = safeStr(cfg.model) || (PRESETS[cfg.provider] && PRESETS[cfg.provider].model) || "openrouter/free";
+      var math9Guide =
+        "Bạn là gia sư Toán lớp 9 (chương trình KNTT/CTST/CD): hệ PT & BPT bậc nhất một/hai ẩn, căn bậc hai/căn bậc ba, " +
+        "hệ thức lượng tam giác vuông, đường tròn & góc nội tiếp/tứ giác nội tiếp, hàm số y=ax^2, PT bậc hai & định lí Viète, " +
+        "thống kê/xác suất, hình trụ/nón/cầu. Lưu ý: nếu là câu Đúng/Sai về hệ PT bậc nhất hai ẩn, chỉ Đúng khi TẤT CẢ PT đều bậc nhất hai ẩn (không mũ >=2, không ẩn ở mẫu/căn, không 0x+0y).";
+
       var prompt = [
+        math9Guide,
         "Trả về DUY NHẤT 1 object JSON hợp lệ:",
         '{"type":"choice","reason":"...","index":0,"answer":"A/B/C/D"}',
         "Lựa chọn:\n" + s1.choices.map(function (x) { return "[" + x.index + "] " + x.text; }).join("\n"),
@@ -643,7 +753,7 @@
       var headers = { "Content-Type": "application/json", Authorization: "Bearer " + cfg.apiKey };
       if (cfg.provider === "openrouter") {
         headers["HTTP-Referer"] = "https://khanacademy.org";
-        headers["X-Title"] = "KA AI V6.9";
+        headers["X-Title"] = "KA AI V7.0";
       }
 
       postJsonXhr(endpoint, headers, JSON.stringify({
