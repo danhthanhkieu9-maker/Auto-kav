@@ -23,7 +23,7 @@
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;color:#38bdf8;">
-      <span>KA AI V6.8.4</span>
+      <span>KA AI V6.8.5</span>
       <button id="ka-v6-hide" type="button" style="background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:11px;">Ẩn</button>
     </div>
     <select id="ka-v6-provider" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;">
@@ -36,7 +36,7 @@
     <input id="ka-v6-model" type="text" placeholder="Model" style="width:100%;box-sizing:border-box;padding:5px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:5px;font-size:11px;" />
     <input id="ka-v6-key" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:6px;font-size:11px;" />
     <button id="ka-v6-start" type="button" style="width:100%;background:#16a34a;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:bold;font-size:12px;margin-bottom:6px;">Bắt đầu</button>
-    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.4.</div>
+    <div id="ka-v6-status" style="background:#1e293b;color:#fde047;padding:7px;border-radius:6px;min-height:54px;max-height:195px;overflow-y:auto;white-space:pre-wrap;line-height:1.35;">Sẵn sàng V6.8.5.</div>
   `;
 
   (document.body || document.documentElement).appendChild(panel);
@@ -96,7 +96,7 @@
     panel.style.display = "none";
   });
 
-  function postJsonXhr(url, headers, payloadStr, ms = 15000) {
+  function postJsonXhr(url, headers, payloadStr, ms = 25000) {
     return new Promise((resolve, reject) => {
       let xhr;
       try {
@@ -321,6 +321,13 @@
   function solveByAlgorithm(s) {
     if (!s || !s.questionText) return null;
 
+    if (/tuần liên tiếp có kỹ năng mới|cấp độ\s*\d+/i.test(s.questionText) && !s.choices.length && !s.inputs.length) {
+      return {
+        type: "info",
+        reason: "Đây là màn hình thông báo/tiến độ của Khan Academy, không có câu hỏi để giải."
+      };
+    }
+
     if (/hệ.*phương trình bậc nhất hai ẩn/i.test(s.questionText) && s.choices.length >= 2) {
       for (let idx = 0; idx < s.choices.length; idx++) {
         const ch = s.choices[idx];
@@ -443,7 +450,7 @@
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}` };
     if (c.provider === "openrouter") {
       headers["HTTP-Referer"] = (location && location.origin) || "https://khanacademy.org";
-      headers["X-Title"] = "KA AI V6.8.4";
+      headers["X-Title"] = "KA AI V6.8.5";
     }
     const bodyStr = JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] });
     const res = await postJsonXhr(endpoint, headers, bodyStr);
@@ -458,6 +465,10 @@
 
   function applyResult(resObj, s2, labelText) {
     if (!resObj) throw new Error("Không có kết quả");
+    if (resObj.type === "info") {
+      setStatus(`${resObj.reason || "Màn hình thông báo."} [${labelText}]`);
+      return;
+    }
     if (resObj.type === "graph") {
       const pts = Array.isArray(resObj.points) ? resObj.points : [];
       const ptStr = pts.map((p) => `(${p.x}; ${p.y})`).join(" và ");
@@ -521,6 +532,12 @@
     try {
       setStatus("Đang quét câu hỏi...");
       s1 = scan();
+
+      const preInfo = solveByAlgorithm(s1);
+      if (preInfo && preInfo.type === "info") {
+        applyResult(preInfo, s1, "algorithm");
+        return;
+      }
 
       const modeHint = s1.isGraph
         ? 'Trả về JSON: {"type":"graph","reason":"...","points":[{"x":0,"y":6},{"x":4,"y":0}]}.'
